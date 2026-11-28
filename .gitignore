@@ -1,0 +1,16 @@
+# Dependencies
+tools/node_modules/
+
+# Local Firebase cache
+.firebase/
+
+# Dev backups and scratch files
+backups/
+tools/_*
+
+# Verification screenshots (large; regenerate with tools/verify.mjs)
+screenshots/
+
+# OS / editor cruft
+.DS_Store
+*.log

@@ -1,0 +1,10 @@
+{
+  "station": "Latur FM",
+  "songs": [
+    { "file": "01 - Mujhse Mohabbat Ka.mp3", "title": "Mujhse Mohabbat Ka", "artist": "" },
+    { "file": "02 - KYON KI ITNA PYAR.mp3", "title": "Kyon Ki Itna Pyar", "artist": "" },
+    { "file": "03 - Tumse Milne Ko Dil (Jhankar).mp3", "title": "Tumse Milne Ko Dil (Jhankar)", "artist": "" },
+    { "file": "04 - Jeeta Tha Jiske Liye.mp3", "title": "Jeeta Tha Jiske Liye", "artist": "" },
+    { "file": "05 - Aaye Ho Meri Zindagi Mein (Male).mp3", "title": "Aaye Ho Meri Zindagi Mein", "artist": "" }
+  ]
+}

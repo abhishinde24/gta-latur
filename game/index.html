@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#3b1f4a">
+  <title>GTA Latur</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three/three.module.js" } }
+  </script>
+</head>
+<body>
+  <canvas id="scene" aria-label="3D view of Latur"></canvas>
+
+  <div id="hud" hidden>
+    <div class="hail-layer" id="hail-layer" aria-hidden="true"></div>
+    <div class="title-card">
+      <div class="title-en">GTA Latur</div>
+      <div class="title-mr" lang="mr">GTA लातूर</div>
+    </div>
+    <div class="place-card" id="place">
+      <div class="place-road" id="place-road">…</div>
+      <div class="place-near" id="place-near"></div>
+    </div>
+    <!-- fares: wallet chip (driver, rupees, target bar) and the trip card; texts from js/fare-text.js -->
+    <div class="fare-col" id="fare-col">
+      <div class="wallet" id="wallet" aria-label="Wallet">
+        <div class="wallet-top"><span class="wallet-name" id="wallet-name"></span><span class="wallet-amt" id="wallet-amt"></span></div>
+        <div class="wallet-goal" id="wallet-goal" lang="mr"></div>
+        <div class="wallet-bar"><div class="wallet-fill" id="wallet-fill"></div></div>
+      </div>
+      <div class="trip" id="trip" hidden aria-label="Trip">
+        <div class="trip-arrow" id="trip-arrow" aria-hidden="true">▲</div>
+        <div class="trip-text"><div class="trip-dest" id="trip-dest"></div><div class="trip-fare" id="trip-fare" lang="mr"></div></div>
+      </div>
+    </div>
+    <div class="minimap-wrap">
+      <canvas id="minimap" aria-label="North-up minimap"></canvas>
+      <div class="minimap-n">N</div>
+    </div>
+    <div class="speedo" id="speedo">
+      <div class="speedo-ring" id="speedo-ring"></div>
+      <div class="speedo-val" id="speed">0</div>
+      <div class="speedo-unit">km/h</div>
+    </div>
+    <div class="hint" id="hint">W A S D / arrows to drive · Space handbrake · H horn · E get out / in · R back to road · on foot: H / Space punch</div>
+    <div class="prompt" id="prompt" hidden></div>
+    <div class="heat" id="heat" aria-label="Traffic police attention">
+      <div class="heat-caps"><span class="cap" data-i="0"><svg viewBox="0 0 32 22" aria-hidden="true"><path d="M3 15 C3 6 29 6 29 15 Z" /><rect x="1" y="15" width="30" height="4" rx="2" /><circle cx="16" cy="10" r="2.6" class="badge" /></svg></span><span class="cap" data-i="1"><svg viewBox="0 0 32 22" aria-hidden="true"><path d="M3 15 C3 6 29 6 29 15 Z" /><rect x="1" y="15" width="30" height="4" rx="2" /><circle cx="16" cy="10" r="2.6" class="badge" /></svg></span><span class="cap" data-i="2"><svg viewBox="0 0 32 22" aria-hidden="true"><path d="M3 15 C3 6 29 6 29 15 Z" /><rect x="1" y="15" width="30" height="4" rx="2" /><circle cx="16" cy="10" r="2.6" class="badge" /></svg></span></div>
+      <div class="heat-label" lang="mr">हवालदार</div>
+    </div>
+    <div class="bubble" id="bubble" hidden></div>
+    <div class="pop" id="pop" hidden lang="mr"></div>
+    <div class="challan" id="challan" hidden>
+      <div class="challan-head" lang="mr">वाहतूक चलान</div>
+      <div class="challan-amt" id="challan-amt"></div>
+      <div class="challan-line" id="challan-line" lang="mr"></div>
+      <div class="challan-sub" id="challan-sub"></div>
+      <div class="challan-wallet" id="challan-wallet" lang="mr"></div>
+    </div>
+    <div class="intro" id="intro" hidden>
+      <div class="intro-name" id="intro-name" lang="mr"></div>
+      <div class="intro-goal" id="intro-goal" lang="mr"></div>
+      <div class="intro-goal-en" id="intro-goal-en"></div>
+      <div class="intro-tap" id="intro-tap" lang="mr"></div>
+    </div>
+    <div class="goal-card" id="goal-card" hidden>
+      <div class="goal-head" id="goal-head" lang="mr"></div>
+      <div class="goal-amt" id="goal-amt"></div>
+      <div class="goal-line" id="goal-line" lang="mr"></div>
+      <div class="goal-next" id="goal-next" lang="mr"></div>
+    </div>
+    <div class="chips">
+      <button class="chip" id="quality-chip" aria-label="Graphics quality">Medium</button>
+      <button class="chip" id="mute-chip" aria-label="Sound on or off">Sound on</button>
+      <button class="chip" id="radio-chip" aria-label="Show or hide the radio">📻 Radio</button>
+    </div>
+  </div>
+
+  <div id="touch" hidden>
+    <div class="t-left">
+      <button class="t-btn steer" data-ctl="left" aria-label="Steer left"><span>◀</span></button>
+      <button class="t-btn steer" data-ctl="right" aria-label="Steer right"><span>▶</span></button>
+    </div>
+    <div class="t-right">
+      <button class="t-btn brake" data-ctl="brake" aria-label="Brake / reverse"><span>BRAKE</span></button>
+      <button class="t-btn gas" data-ctl="gas" aria-label="Accelerate"><span>GO</span></button>
+    </div>
+    <button class="t-btn small reset" data-ctl="reset" aria-label="Back to road">↺ road</button>
+    <div class="t-extra">
+      <button class="t-btn horn" data-ctl="horn" aria-label="Horn">horn</button>
+      <button class="t-btn door" data-ctl="door" id="door-btn" aria-label="Get out or in">get out</button>
+    </div>
+  </div>
+
+  <!-- Radio: hidden until the Radio chip is tapped. Latur FM, YouTube's own embedded player (loaded only when that station is picked) + a local file -->
+  <div class="radio" id="radio" hidden>
+    <div class="radio-bar">
+      <span class="radio-title">Radio</span>
+      <button class="radio-play" id="radio-play" aria-label="Play or pause the radio">▶ Play</button>
+      <button class="radio-btn" id="radio-prev" aria-label="Previous song">⏮</button>
+      <button class="radio-btn" id="radio-next" aria-label="Next song">⏭</button>
+      <span class="radio-hint" id="radio-hint"><span lang="mr">▶ दाबा</span></span>
+      <button class="radio-btn" id="radio-dock" aria-label="Dock the radio in a corner">▭</button>
+      <button class="radio-btn" id="radio-close" aria-label="Hide the radio (music keeps playing; YouTube pauses)">✕</button>
+    </div>
+    <div class="radio-now">
+      <div class="radio-song" id="radio-song">🎵 Latur FM</div>
+      <input type="range" class="radio-seek" id="radio-seek" min="0" max="1000" value="0" aria-label="Seek">
+      <span class="radio-time" id="radio-time">0:00</span>
+    </div>
+    <div class="radio-stations" role="tablist">
+      <button class="radio-st on" id="radio-st-fm" role="tab">🎵 Latur FM</button>
+      <button class="radio-st" id="radio-st-yt" role="tab">YouTube playlist</button>
+    </div>
+    <div class="radio-body">
+      <div class="radio-player" id="radio-player" hidden></div>
+      <div class="radio-mine">
+        <label class="radio-file-label">Play my song <input type="file" id="radio-file" accept="audio/*"></label>
+        <div class="radio-file-name" id="radio-file-name"></div>
+        <audio id="radio-audio" controls preload="none"></audio>
+      </div>
+    </div>
+  </div>
+
+  <div class="attribution">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors</div>
+
+  <div id="loading">
+    <div class="load-title">GTA Latur</div>
+    <div class="load-sub" lang="mr">GTA लातूर</div>
+    <div class="load-bar"><div id="load-fill"></div></div>
+    <div class="load-msg" id="load-msg">Loading the city…</div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
