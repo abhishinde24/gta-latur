@@ -45,6 +45,10 @@ export function decodeMap(raw) {
     parks: raw.parks.map(([k, pts]) => ({ kind: raw.parkKinds[k], pts, bb: polyBounds(pts) })),
     rail: raw.rail.map((pts) => ({ pts })),
     landmarks: raw.landmarks.map((l) => ({ ...l, name: String(l.name) })),
+    // real named places from OSM: {x, z, name, mr (Marathi name or null), kind}
+    shops: (raw.shops || []).map(([x, z, n, k, mr], i) => ({
+      i, x, z, name: String(raw.names[n]), mr: mr >= 0 ? String(raw.names[mr]) : null, kind: raw.shopKinds[k] || 'shop',
+    })),
   };
   map.roadGrid = new SegmentGrid(map.bounds, 32);
   for (const r of map.roads) {

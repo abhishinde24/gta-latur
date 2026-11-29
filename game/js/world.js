@@ -3,9 +3,10 @@
 // distance culling.
 import * as THREE from 'three';
 import { MeshBuilder } from './meshbuild.js';
-import { MAJOR_CLASSES } from './mapdata.js';
+import { MAJOR_CLASSES, roadAt } from './mapdata.js';
 import { PALETTE } from './layout.js';
-import { asphaltTexture, groundTexture, facadeAtlas, plasterTexture, concreteTexture, tinTexture, grilleTexture, hoardingAtlas, rustTinTexture, modernFacadeTexture, garmentTexture, ledSignTexture, verticalFlexAtlas, boardAtlas } from './textures.js';
+import { toLocal, pointInPoly } from './geom.js';
+import { asphaltTexture, groundTexture, facadeAtlas, plasterTexture, concreteTexture, tinTexture, grilleTexture, hoardingAtlas, rustTinTexture, modernFacadeTexture, garmentTexture, ledSignTexture, verticalFlexAtlas, shopBoardAtlas, SHOP_BOARD_STYLE, SHOP_BOARD_TILES } from './textures.js';
 import { atlasMaterial } from './golai.js';
 
 export const CHUNK = 250;
@@ -37,6 +38,8 @@ function flatMesh(builder, order, mat) {
 export const nightUniform = { value: 0 };
 // additive night-only decal materials (opacity follows the night factor)
 export const nightDecals = [];
+// lit materials whose emissive strength follows the night factor (shop boards)
+export const nightEmissive = [];
 
 // Shop-house material: the road-facing side samples a facade atlas (rolling
 // shutters / open shops on the ground floor, windows and balcony doors
@@ -243,6 +246,11 @@ function roadFaces(map, l) {
 export function buildWorld(scene, map, layout) {
   // ?nodetail disables the extra building-detail pass on the small map (A/B + perf).
   const DTL = !new URLSearchParams(location.search).has('nodetail');
+  // real OSM places that get a painted board (storefront kinds, nearest the Golai first)
+  const golai0 = layout.landmarks.find((q) => q.kind === 'golai');
+  const boardShops = (map.shops || []).filter((s) => SHOP_BOARD_STYLE[s.kind])
+    .map((s) => ({ s, d: golai0 ? Math.hypot(s.x - golai0.x, s.z - golai0.z) : 0 }))
+    .filter((o) => o.d < 460).sort((a, b) => a.d - b.d).slice(0, SHOP_BOARD_TILES).map((o) => o.s);
   const B = map.bounds;
   const CH = map.crop ? CHUNK_SMALL : CHUNK;
   const chunks = new Map();
@@ -280,7 +288,7 @@ export function buildWorld(scene, map, layout) {
     canopy: new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }),
     // detail-pass props (default Golai map)
     parapet: new THREE.MeshLambertMaterial({ color: 0xffffff }),
-    sign: atlasMaterial({ map: boardAtlas() }, 4, 4),
+    sign: (() => { const a = shopBoardAtlas(boardShops); const m = atlasMaterial({ map: a.map, emissiveMap: a.emissive, emissive: 0x000000 }, 4, 16); nightEmissive.push({ mat: m, max: 0.6 }); return m; })(),
     ac: new THREE.MeshLambertMaterial({ color: 0xffffff }),
     pipe: new THREE.MeshLambertMaterial({ color: 0x6d675e }),
     meter: new THREE.MeshLambertMaterial({ color: 0x9a9ea1 }),
@@ -510,6 +518,43 @@ export function buildWorld(scene, map, layout) {
   const golaiL = layout.landmarks.find((q) => q.kind === 'golai');
   const lotCells = []; // per-cell lot meshes, distance-culled in update()
   const allChunks = [...chunks.values()];
+  const boardsPlaced = []; // {name, kind, x, z, nx, nz}: real boards on shop fronts
+  // put each real place's board on the nearest free shop front (within 32 m of the lot front)
+  if (map.crop && DTL && boardShops.length) {
+    const cand = [];
+    const allLots = allChunks.flatMap((c) => c.lots);
+    // is anything standing in front of this shop front? (another lot or an OSM building overlapping it)
+    const frontBlocked = (l, fx, fz) => {
+      const nx = -l.s * l.front, nz = l.c * l.front;
+      for (const d of [0.8, 2]) for (const t of [-0.5, 0, 0.5]) {
+        const px = fx + nx * d + l.c * l.hu * t, pz = fz + nz * d + l.s * l.hu * t;
+        for (const o of allLots) {
+          if (o === l || Math.abs(o.cx - px) > 25 || Math.abs(o.cz - pz) > 25) continue;
+          const [u, v] = toLocal(o, px, pz);
+          if (Math.abs(u) < o.hu && Math.abs(v) < o.hv) return true;
+        }
+        for (const bd of map.buildings) if (px > bd.bb.x0 && px < bd.bb.x1 && pz > bd.bb.z0 && pz < bd.bb.z1 && pointInPoly(px, pz, bd.pts)) return true;
+      }
+      return false;
+    };
+    for (const c of allChunks) for (const l of c.lots) {
+      if (!l.shop || l.style === 3 || l.infill) continue;
+      if (golaiL && Math.hypot(l.cx - golaiL.x, l.cz - golaiL.z) >= 430) continue;
+      const fx = l.cx - l.s * l.hv * l.front, fz = l.cz + l.c * l.hv * l.front; // centre of the road-facing side
+      // only true street fronts: a road within a few metres straight out from the board
+      const rd = roadAt(map, fx - l.s * l.front * 3, fz + l.c * l.front * 3, 12);
+      if (!rd || rd.edgeDist > 2.5) continue;
+      if (frontBlocked(l, fx, fz)) continue;
+      boardShops.forEach((s, t) => { const d = Math.hypot(s.x - fx, s.z - fz); if (d < 32) cand.push([d, l, t]); });
+    }
+    cand.sort((a, b) => a[0] - b[0]);
+    const usedT = new Set();
+    for (const [, l, t] of cand) if (l.board === undefined && !usedT.has(t)) {
+      l.board = t; usedT.add(t);
+      const nx = -l.s * l.front, nz = l.c * l.front; // outward normal of the shop front
+      boardsPlaced.push({ name: boardShops[t].name, kind: boardShops[t].kind, x: l.cx + nx * l.hv, z: l.cz + nz * l.hv, nx, nz });
+    }
+  }
   for (const c of allChunks) {
     const g = new THREE.Group();
     g.name = `chunk ${c.ix},${c.iz}`;
@@ -559,7 +604,7 @@ export function buildWorld(scene, map, layout) {
           // parapet ring: a real raised edge on every terrace (very visible from above)
           if (hsh(l, 60) < 0.92) parapets.push(l);
           const area = l.hu * l.hv * 4;
-          if (l.shop && l.style !== 3 && dG < 430 && hsh(l, 61) < 0.8) signs.push(l);
+          if (l.shop && l.style !== 3 && dG < 430 && (l.board !== undefined || hsh(l, 61) < 0.8)) signs.push(l);
           if (l.floors >= 2 && dG < 280 && hsh(l, 62) < 0.36) acs.push(l);
           if (dG < 340 && hsh(l, 63) < 0.5) pipes.push(l);
           if (l.shop && dG < 230 && hsh(l, 64) < 0.55) meters.push(l);
@@ -670,7 +715,7 @@ export function buildWorld(scene, map, layout) {
         dummy.rotation.set(0, -l.angle + (l.front < 0 ? Math.PI : 0), 0); dummy.scale.set(w, 0.82, 1); dummy.updateMatrix();
         sM.setMatrixAt(k, dummy.matrix);
       });
-      if (sM) sM.geometry.setAttribute('aTile', new THREE.InstancedBufferAttribute(new Float32Array(signs.map((l) => Math.floor(hsh(l, 69) * 16))), 1));
+      if (sM) sM.geometry.setAttribute('aTile', new THREE.InstancedBufferAttribute(new Float32Array(signs.map((l) => l.board ?? SHOP_BOARD_TILES + Math.floor(hsh(l, 69) * 16))), 1));
       acs.forEach((l, k) => {
         const side = hsh(l, 70) < 0.5 ? -1 : 1;
         const u = side * (l.hu + 0.18), v = (hsh(l, 71) - 0.5) * (l.hv * 1.2);
@@ -757,7 +802,8 @@ export function buildWorld(scene, map, layout) {
   let viewDist = 850;
   return {
     chunks: allChunks,
-    stats: { chunks: allChunks.length, lots: lotCount, trees: treeCount, detail: detailFull.length },
+    stats: { chunks: allChunks.length, lots: lotCount, trees: treeCount, detail: detailFull.length, realBoards: boardsPlaced.length, boardShops: boardShops.length },
+    boards: boardsPlaced,
     setViewDistance(d) { viewDist = d; },
     // detail pass by quality, switchable at any time: 'full' | 'lite' (shop boards only) | 'none'
     setDetail(level) { for (const m of detailFull) m.visible = level === 'full'; for (const m of detailLite) m.visible = level !== 'none'; },

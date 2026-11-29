@@ -46,7 +46,12 @@ export class Hud {
         const d = Math.hypot(L.x - phys.x, L.z - phys.z);
         if (d < bd) { bd = d; best = L; }
       }
-      this.near.textContent = best && bd < 900 ? `near ${best.name} · ${Math.round(bd / 10) * 10} m` : '';
+      // a real named place close by (OSM shops, banks, hotels...) beats a far landmark
+      for (const S of this.map.shops || []) {
+        const d = Math.hypot(S.x - phys.x, S.z - phys.z);
+        if (d < 60 && d < bd) { bd = d; best = S; }
+      }
+      this.near.textContent = !best || bd >= 900 ? '' : bd < 15 ? `at ${best.name}` : `near ${best.name} · ${Math.round(bd / 10) * 10} m`;
     }
     this.minimap.draw(phys.x, phys.z, phys.h, this.landmarks, marks);
   }

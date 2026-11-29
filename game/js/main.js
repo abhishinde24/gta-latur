@@ -24,7 +24,7 @@ import { edgePose } from './roadgraph.js';
 import { Sound } from './audio.js';
 import { Radio } from './radio.js';
 import { buildStreetLife, radialTexture } from './streetlife.js';
-import { nightUniform, nightDecals } from './world.js';
+import { nightUniform, nightDecals, nightEmissive } from './world.js';
 import { FareLoop } from './fare-hud.js';
 
 const params = new URLSearchParams(location.search);
@@ -64,7 +64,7 @@ async function start() {
   const lms = buildLandmarks(scene, map, layout);
   const street = buildStreetLife(scene, layout.clutter);
   const headLight = { mat: null, night: 0 }; // filled in once the auto exists
-  env.onPreset.push((night) => { street.setNight(night); nightUniform.value = night; headLight.night = night; if (headLight.mat) headLight.mat.opacity = 0.55 * night; for (const dcl of nightDecals) { dcl.mat.opacity = dcl.max * night; dcl.mat.visible = night > 0.05; } });
+  env.onPreset.push((night) => { street.setNight(night); nightUniform.value = night; headLight.night = night; if (headLight.mat) headLight.mat.opacity = 0.55 * night; for (const dcl of nightDecals) { dcl.mat.opacity = dcl.max * night; dcl.mat.visible = night > 0.05; } for (const e of nightEmissive) e.mat.emissive.setScalar(e.max * night); });
   world.setViewDistance(settings.drawDistance);
   // building detail pass per quality: only High. Medium was already at 298 of its 300 draw calls
   // without it, and even the 'lite' shop boards alone take the chase view to 302.

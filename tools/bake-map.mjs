@@ -263,6 +263,44 @@ for (const want of WANT) {
   report.push([want.label, 'found', lm.osm, `x=${lm.x} z=${lm.z}` + (hits.length > 1 ? ` (${hits.length} matches, used first)` : '')]);
 }
 
+// ---------------------------------------------------------------- named places (real shop / POI names)
+// Whitelisted fields only: position, English name, optional Marathi name and a coarse kind.
+const SHOP_KINDS = ['shop', 'food', 'sweets', 'clothes', 'bank', 'hotel', 'health', 'pharmacy', 'cinema', 'office', 'fuel', 'vehicle', 'edu', 'worship'];
+function shopKind(t) {
+  const a = t.amenity, s = t.shop;
+  if (['restaurant', 'fast_food', 'cafe', 'food_court', 'ice_cream', 'bar'].includes(a)) return 'food';
+  if (['bakery', 'confectionery', 'pastry'].includes(s)) return 'sweets';
+  if (['clothes', 'fabric', 'tailor', 'shoes', 'boutique', 'jewelry', 'bag'].includes(s)) return 'clothes';
+  if (['bank', 'atm', 'bureau_de_change'].includes(a)) return 'bank';
+  if (['hotel', 'hostel', 'guest_house', 'motel'].includes(t.tourism)) return 'hotel';
+  if (a === 'pharmacy' || s === 'chemist') return 'pharmacy';
+  if (['hospital', 'clinic', 'doctors', 'dentist', 'blood_bank'].includes(a) || t.healthcare) return 'health';
+  if (['cinema', 'theatre', 'events_venue'].includes(a)) return 'cinema';
+  if (a === 'fuel') return 'fuel';
+  if (['car', 'motorcycle', 'car_repair', 'tyres', 'caravan'].includes(s)) return 'vehicle';
+  if (['school', 'college', 'university', 'kindergarten', 'library'].includes(a)) return 'edu';
+  if (a === 'place_of_worship') return 'worship';
+  if (t.office || ['post_office', 'police', 'townhall', 'courthouse'].includes(a)) return 'office';
+  if (s || t.craft) return 'shop';
+  return null; // marketplaces, bus stations etc. are covered by the curated landmarks
+}
+const shops = [];
+{
+  const seen = new Set();
+  for (const e of all) {
+    const t = e.tags; if (!t || typeof t.name !== 'string' || !t.name.trim()) continue;
+    const kind = shopKind(t); if (!kind) continue;
+    let x, z;
+    if (e.type === 'node') [x, z] = project(e.lat, e.lon);
+    else if (e.type === 'way' && isClosed(e)) { const pts = ring(e); if (pts.length < 3) continue; [x, z] = centroid(pts); }
+    else continue;
+    const key = `${t.name}|${Math.round(x / 20)}|${Math.round(z / 20)}`; // node + building pairs of the same place
+    if (seen.has(key)) continue; seen.add(key);
+    const mr = typeof t['name:mr'] === 'string' ? nameId(t['name:mr']) : -1;
+    shops.push([r1(x), r1(z), nameId(t.name), SHOP_KINDS.indexOf(kind), mr]);
+  }
+}
+
 // ---------------------------------------------------------------- orientation sanity checks
 function compass(dNorth, dEast) { return (Math.atan2(dEast, dNorth) * 180 / Math.PI + 360) % 360; }
 let orientationOk = true;
@@ -316,6 +354,7 @@ const out = {
   roadClasses: ROAD_CLASSES,
   buildingKinds: BUILDING_KINDS,
   parkKinds: PARK_KINDS,
+  shopKinds: SHOP_KINDS,
   names,
   roads,      // [classIndex, width, nameIndex|-1, flags(1=oneway,2=bridge), [x,z,...]]
   buildings,  // [height, kindIndex, [x,z,...]]  (ring, CCW in x/z, not closed)
@@ -324,6 +363,7 @@ const out = {
   parks,      // [kindIndex, [x,z,...]]
   rail,       // [[x,z,...]]
   landmarks,
+  shops,      // [x, z, nameIndex, shopKindIndex, marathiNameIndex|-1]  real named places from OSM
 };
 mkdirSync(dirname(OUT), { recursive: true });
 const json = JSON.stringify(out);
@@ -370,7 +410,7 @@ writeFileSync(OUT, json);
 // ---------------------------------------------------------------- summary
 console.log(`Origin: Ganj Golai node/${originNode.id} (${LAT0}, ${LON0})`);
 console.log(`Bounds x ${r1(minX)}..${r1(maxX)}  z ${r1(minZ)}..${r1(maxZ)}  (${((maxX - minX) / 1000).toFixed(2)} km x ${((maxZ - minZ) / 1000).toFixed(2)} km)`);
-console.log(`Roads ${roads.length} (skipped ${skippedHighway} non-drivable highway ways), buildings ${buildings.length}, water ${water.length}, waterways ${waterways.length}, parks ${parks.length}, rail ${rail.length}, names ${names.length}`);
+console.log(`Roads ${roads.length} (skipped ${skippedHighway} non-drivable highway ways), buildings ${buildings.length}, water ${water.length}, waterways ${waterways.length}, parks ${parks.length}, rail ${rail.length}, shops ${shops.length}, names ${names.length}`);
 console.log('Landmarks:');
 for (const [label, status, id, info] of report) console.log(`  ${status.padEnd(7)} ${label.padEnd(30)} ${id.padEnd(16)} ${info}`);
 console.log(`Orientation checks: ${orientationOk ? 'PASS' : 'FAIL'}`);

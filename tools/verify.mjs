@@ -13,7 +13,7 @@ import { fareFor } from '../game/js/fares.js';
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..');
 const shots = join(root, 'screenshots');
-mkdirSync(shots, { recursive: true });
+mkdirSync(join(shots, 'golai'), { recursive: true }); // some checks save into golai/ before photoViews() runs
 const CHROME = process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const PORT = 8100 + Math.floor(Math.random() * 800); // avoids the common 8000/8080
 const BASE = `http://127.0.0.1:${PORT}/game/`;
