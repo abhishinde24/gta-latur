@@ -1,7 +1,7 @@
 // Radio with two stations, plus "Play my song" from a local file.
-// The panel is hidden by default on every device; the 📻 Radio chip shows / hides
-// it (so does ✕). Hiding the panel does NOT stop Latur FM or "Play my song" -
-// the ⏸ Pause button does. The chip gets class "on" and a ♪ while anything plays.
+// The panel is hidden by default on every device; the Radio chip shows / hides
+// it (so does the close button). Hiding the panel does NOT stop Latur FM or "Play my song" -
+// the Pause button does. The chip gets class "on" and a ♪ while anything plays.
 // - "Latur FM" (default): the game's own songs in game/music/ (listed in
 //   music/playlist.json), streamed by an <audio> element from our own host, in a
 //   shuffled order (reshuffled after each full pass, never repeating a song back to
@@ -21,6 +21,7 @@ const YT_ORIGIN = 'https://www.youtube-nocookie.com';
 const YT_RE = /^https:\/\/(www\.)?youtube(-nocookie)?\.com$/;
 const ID = 'aapla-latur-radio';
 const OFFLINE_MS = 12000; // no word from the YouTube player in this long -> offline note
+import { setLabel, setIcon } from './ui.js';
 
 const fmtTime = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
@@ -70,7 +71,7 @@ export class Radio {
     this.fm.addEventListener('error', () => {
       if (!this.fm.src) return;
       this.fmPlaying = false;
-      this.songEl.textContent = '⚠ could not load this song';
+      this.songEl.textContent = 'Could not load this song'; this._songErr = true;
       this._sync();
     });
     this.fm.addEventListener('timeupdate', () => this._syncSeek());
@@ -249,16 +250,16 @@ export class Radio {
     }
   }
   _songLabel() {
-    if (this.station === 'yt') return this.ytTitle ? `▶ ${this.ytTitle}` : 'YouTube playlist';
+    if (this.station === 'yt') return this.ytTitle || 'YouTube playlist';
     const s = this.songs[this.idx];
-    if (!s) return '🎵 Latur FM (no songs)';
-    return `🎵 ${s.title || s.file}${s.artist ? ' – ' + s.artist : ''}`;
+    if (!s) return 'Latur FM (no songs)';
+    return `${s.title || s.file}${s.artist ? ' – ' + s.artist : ''}`;
   }
   _sync() {
     const on = this.station === 'yt' ? this.ytPlaying : this.fmPlaying;
-    this.playBtn.textContent = on ? '⏸ Pause' : '▶ Play';
+    setLabel(this.playBtn, on ? 'Pause' : 'Play'); setIcon(this.playBtn, on ? 'i-pause' : 'i-play');
     this.hint.hidden = this.playing;
-    if (!this.songEl.textContent.startsWith('⚠') || on) this.songEl.textContent = this._songLabel();
+    if (!this._songErr || on) { this._songErr = false; this.songEl.textContent = this._songLabel(); }
     this.songEl.title = this.songEl.textContent;
     this._syncSeek();
     this._notify();
@@ -267,8 +268,7 @@ export class Radio {
     if (!this.chip) return;
     const p = this.playing;
     this.chip.classList.toggle('on', p);
-    const t = p ? '📻 Radio ♪' : '📻 Radio';
-    if (this.chip.textContent !== t) this.chip.textContent = t;
+    setLabel(this.chip, p ? 'Radio ♪' : 'Radio');
   }
 
   // ---- YouTube station ----

@@ -61,9 +61,9 @@ export class CrowdRenderer {
     for (const m of [this.headL, this.tailL, this.cones]) { m.count = 0; m.frustumCulled = false; m.renderOrder = ORDER.solid + 6; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); }
     this.night = 0;
     // police units (pooled) + flashing light-bar lamps
-    this.police = { pbike: new THREE.InstancedMesh(policeBikeGeometry(), mat, 4), jeep: new THREE.InstancedMesh(jeepGeometry(), mat, 2) };
+    this.police = { pbike: new THREE.InstancedMesh(policeBikeGeometry(), mat, 9), jeep: new THREE.InstancedMesh(jeepGeometry(), mat, 2) };
     for (const m of Object.values(this.police)) { m.count = 0; m.frustumCulled = false; m.renderOrder = ORDER.solid; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.castShadow = true; scene.add(m); }
-    this.flash = new THREE.InstancedMesh(new THREE.BoxGeometry(0.22, 0.14, 0.2), new THREE.MeshBasicMaterial({ color: 0xffffff }), 8);
+    this.flash = new THREE.InstancedMesh(new THREE.BoxGeometry(0.22, 0.14, 0.2), new THREE.MeshBasicMaterial({ color: 0xffffff }), 22);
     this.flash.count = 0; this.flash.frustumCulled = false; this.flash.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.flash.setColorAt(0, new THREE.Color(1, 1, 1)); scene.add(this.flash);
     this.d = new THREE.Object3D(); this.c = new THREE.Color();
     this.limb = new THREE.Matrix4(); this.tmp = new THREE.Matrix4(); this.rz = new THREE.Matrix4();
@@ -173,7 +173,8 @@ CrowdRenderer.prototype.updatePolice = function (police) {
     const m = this.police[u.type]; if (counts[u.type] >= m.instanceMatrix.count) continue;
     d.position.set(u.x, 0, u.z); d.rotation.set(0, u.yaw, u.type === 'pbike' ? Math.sin(u.flash * 2) * 0.03 : 0); d.scale.set(1, 1, 1); d.updateMatrix();
     m.setMatrixAt(counts[u.type]++, d.matrix);
-    // flashing red / blue lamps (rear of the bike, light bar of the jeep)
+    // flashing red / blue lamps (rear of the bike, light bar of the jeep); patrols ride with them off
+    if (u.mode === 'patrol' || nf + 2 > this.flash.instanceMatrix.count) continue;
     const on = Math.floor(u.flash * 4) % 2;
     const fx = -Math.sin(u.yaw), fz = -Math.cos(u.yaw), rx = Math.cos(u.yaw), rz = -Math.sin(u.yaw);
     const y = u.type === 'jeep' ? 2.03 : 1.0, back = u.type === 'jeep' ? -0.2 : 0.9;

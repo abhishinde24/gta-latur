@@ -91,8 +91,8 @@ try {
   let st = await radioState(D.page);
   // (this Chrome runs with --autoplay-policy=no-user-gesture-required, so Latur FM may already be
   // playing here; in a real browser play() is blocked until the first gesture, which the kicker handles)
-  check(st.chipText.includes('📻') && st.chipOn === st.playing && st.chipText.includes('♪') === st.playing && !st.open,
-    `chip shows 📻 and its on / ♪ state matches playback at start, panel closed (${st.chipText}, playing=${st.playing})`);
+  check(st.chipText.includes('Radio') && st.chipOn === st.playing && st.chipText.includes('♪') === st.playing && !st.open,
+    `chip shows Radio and its on / ♪ state matches playback at start, panel closed (${st.chipText}, playing=${st.playing})`);
   // keys typed while a panel form control has focus must not reach the game's window listener
   await D.page.evaluate(() => { window.__keysAtWindow = 0; window.addEventListener('keydown', () => window.__keysAtWindow++); });
 

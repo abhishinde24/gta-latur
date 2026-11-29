@@ -2,23 +2,27 @@
 // The AudioContext is only created on the first user gesture. Mute is
 // remembered in localStorage (try/catch).
 const KEY = 'aaplaLatur.muted';
+const VOL_KEY = 'aaplaLatur.volume';
+const BASE_GAIN = 0.6;
 
 export class Sound {
   constructor() {
     this.ctx = null;
     try { this.muted = localStorage.getItem(KEY) === '1'; } catch { this.muted = false; }
+    this.volume = 1;
+    try { const v = parseFloat(localStorage.getItem(VOL_KEY)); if (Number.isFinite(v) && v >= 0 && v <= 1) this.volume = v; } catch { /* storage blocked */ }
     this.started = false;
     const unlock = () => { this._start(); };
     for (const ev of ['pointerdown', 'keydown', 'touchstart']) window.addEventListener(ev, unlock, { once: false, passive: true });
     this._unlock = unlock;
   }
   _start() {
-    if (this.started) { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    if (this.started) { if (this.ctx && this.ctx.state === 'suspended' && !this.paused) this.ctx.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     this.started = true;
     const ctx = this.ctx = new AC();
-    this.master = ctx.createGain(); this.master.gain.value = this.muted ? 0 : 0.6; this.master.connect(ctx.destination);
+    this.master = ctx.createGain(); this.master.gain.value = this._gain(); this.master.connect(ctx.destination);
     // engine: sawtooth through a low-pass, amplitude-modulated by a "putter" LFO
     this.osc = ctx.createOscillator(); this.osc.type = 'sawtooth'; this.osc.frequency.value = 45;
     this.lp = ctx.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 520;
@@ -33,7 +37,20 @@ export class Sound {
   setMuted(m) {
     this.muted = m;
     try { localStorage.setItem(KEY, m ? '1' : '0'); } catch { /* storage blocked */ }
-    if (this.master) this.master.gain.value = m ? 0 : 0.6;
+    if (this.master) this.master.gain.value = this._gain();
+  }
+  _gain() { return this.muted ? 0 : BASE_GAIN * this.volume; }
+  // master volume 0..1 (menu slider), remembered
+  setVolume(v) {
+    this.volume = Math.max(0, Math.min(1, v));
+    try { localStorage.setItem(VOL_KEY, String(this.volume)); } catch { /* storage blocked */ }
+    if (this.master) this.master.gain.value = this._gain();
+  }
+  // the menu pauses the game: silence the engine and effects (the radio is separate and keeps playing)
+  setPaused(p) {
+    this.paused = p;
+    if (!this.ctx) return;
+    if (p) this.ctx.suspend(); else this.ctx.resume();
   }
   // speed in m/s, throttle 0..1, driving: engine on
   update(speed, throttle, driving) {

@@ -102,28 +102,130 @@ const BOARD_COLOURS = [['#f4d03f', '#7b1e1e'], ['#1f4e8c', '#fff6e0'], ['#c0262d
   ['#2e7d4f', '#fff6e0'], ['#f57c1f', '#2b1636'], ['#fff2b0', '#c0262d'], ['#263238', '#f6c445']];
 export const DEVANAGARI_FONT = '"Kohinoor Devanagari", "Noto Sans Devanagari", "Devanagari Sangam MN", "Mangal", "Nirmala UI", sans-serif';
 
-// 4 x 4 atlas of 512 x 128 boards.
+// one painted board with a fictional Marathi name (512 x 128 tile at cx, cy)
+function fillerBoard(x, cx, cy, i, W = 512, H = 128) {
+  const name = BOARD_NAMES[i % BOARD_NAMES.length];
+  const [bg, fg] = BOARD_COLOURS[i % BOARD_COLOURS.length];
+  x.fillStyle = bg; x.fillRect(cx, cy, W, H);
+  x.strokeStyle = 'rgba(0,0,0,0.35)'; x.lineWidth = 6; x.strokeRect(cx + 3, cy + 3, W - 6, H - 6);
+  x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle';
+  fitFont(x, name, W * 0.88, 64, 'bold', DEVANAGARI_FONT);
+  x.fillText(name, cx + W / 2, cy + H * 0.42);
+  x.font = `500 20px ${DEVANAGARI_FONT}`; x.globalAlpha = 0.85;
+  x.fillText(BOARD_SUBLINE, cx + W / 2, cy + H * 0.82); x.globalAlpha = 1;
+  boardWear(x, cx, cy, W, H);
+}
+function fitFont(x, text, maxW, size, weight, family, min = 18) {
+  let fs = size; x.font = `${weight} ${fs}px ${family}`;
+  while (x.measureText(text).width > maxW && fs > min) { fs -= 2; x.font = `${weight} ${fs}px ${family}`; }
+  return fs;
+}
+function boardWear(x, cx, cy, W, H) { // sun-faded top, dusty bottom
+  const g = x.createLinearGradient(cx, cy, cx, cy + H); g.addColorStop(0, 'rgba(255,255,255,0.08)'); g.addColorStop(1, 'rgba(60,50,30,0.2)');
+  x.fillStyle = g; x.fillRect(cx, cy, W, H);
+}
+
+// 4 x 4 atlas of 512 x 128 boards (fictional names; the Golai ring arcade).
 export function boardAtlas() {
   return once('boards', () => {
-    const W = 512, H = 128, c = canvas(W * 4, H * 4), x = c.getContext('2d', { willReadFrequently: true }), R = rng(15);
-    BOARD_NAMES.forEach((name, i) => {
-      const cx = (i % 4) * W, cy = Math.floor(i / 4) * H;
-      const [bg, fg] = BOARD_COLOURS[i % BOARD_COLOURS.length];
-      x.fillStyle = bg; x.fillRect(cx, cy, W, H);
-      x.strokeStyle = 'rgba(0,0,0,0.35)'; x.lineWidth = 6; x.strokeRect(cx + 3, cy + 3, W - 6, H - 6);
-      x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle';
-      let fs = 64; x.font = `bold ${fs}px ${DEVANAGARI_FONT}`;
-      while (x.measureText(name).width > W * 0.88 && fs > 20) { fs -= 2; x.font = `bold ${fs}px ${DEVANAGARI_FONT}`; }
-      x.fillText(name, cx + W / 2, cy + H * 0.42);
-      x.font = `500 20px ${DEVANAGARI_FONT}`; x.globalAlpha = 0.85;
-      x.fillText(BOARD_SUBLINE, cx + W / 2, cy + H * 0.82); x.globalAlpha = 1;
-      // sun-faded / dirty
-      const g = x.createLinearGradient(cx, cy, cx, cy + H); g.addColorStop(0, 'rgba(255,255,255,0.08)'); g.addColorStop(1, 'rgba(60,50,30,0.2)');
-      x.fillStyle = g; x.fillRect(cx, cy, W, H);
-      void R;
-    });
+    const W = 512, H = 128, c = canvas(W * 4, H * 4), x = c.getContext('2d', { willReadFrequently: true });
+    BOARD_NAMES.forEach((_, i) => fillerBoard(x, (i % 4) * W, Math.floor(i / 4) * H, i));
     const t = tex(c, { repeat: false }); t.generateMipmaps = true;
     return t;
+  });
+}
+
+// ---- real shop boards: one tile per real OSM place, drawn per kind (own simple icons, never logos)
+// [background, text, accent, Marathi trade line]
+export const SHOP_BOARD_STYLE = {
+  shop: ['#f4d03f', '#7b1e1e', '#7b1e1e', 'जनरल स्टोअर्स'],
+  food: ['#c0262d', '#fff2b0', '#f6c445', 'शुद्ध शाकाहारी भोजन'],
+  sweets: ['#f57c1f', '#2b1636', '#fff6e0', 'बेकरी व स्वीट्स'],
+  clothes: ['#7a2a6a', '#fff6e0', '#f6c445', 'कापड व रेडिमेड'],
+  bank: ['#1f4e8c', '#ffffff', '#f6c445', 'बँक'],
+  hotel: ['#2e7d4f', '#fff6e0', '#f6c445', 'लॉजिंग व बोर्डिंग'],
+  health: ['#f6f1e6', '#1d3c78', '#d32f2f', 'दवाखाना'],
+  pharmacy: ['#1e7a4a', '#ffffff', '#ffffff', 'मेडिकल'],
+  cinema: ['#263238', '#f6c445', '#f6c445', 'चित्रपटगृह'],
+  office: ['#fff2b0', '#1d3c78', '#1d3c78', 'कार्यालय'],
+  fuel: ['#f6f1e6', '#c0262d', '#c0262d', 'पेट्रोल पंप'],
+  vehicle: ['#263238', '#ffffff', '#f57c1f', 'ऑटोमोबाईल्स'],
+};
+export const SHOP_BOARD_TILES = 48; // real-name tiles; the 16 after them are fictional fillers
+const LATIN_FONT = '"Arial Black", "Helvetica Neue", Arial, sans-serif';
+
+function boardIcon(x, kind, cx, cy, r, col) {
+  x.save(); x.translate(cx, cy); x.fillStyle = col; x.strokeStyle = col; x.lineWidth = r * 0.16; x.lineCap = x.lineJoin = 'round';
+  const P = (pts) => { x.beginPath(); pts.forEach(([a, b], k) => (k ? x.lineTo(a * r, b * r) : x.moveTo(a * r, b * r))); x.closePath(); x.fill(); };
+  switch (kind) {
+    case 'health': case 'pharmacy':
+      x.fillRect(-0.22 * r, -0.7 * r, 0.44 * r, 1.4 * r); x.fillRect(-0.7 * r, -0.22 * r, 1.4 * r, 0.44 * r); break;
+    case 'bank':
+      P([[-0.8, -0.25], [0, -0.75], [0.8, -0.25]]); x.fillRect(-0.8 * r, 0.55 * r, 1.6 * r, 0.18 * r);
+      for (const u of [-0.55, -0.18, 0.18, 0.55]) x.fillRect((u - 0.08) * r, -0.15 * r, 0.16 * r, 0.65 * r); break;
+    case 'food':
+      x.beginPath(); x.arc(0, 0.05 * r, 0.7 * r, 0, Math.PI); x.closePath(); x.fill();
+      for (const u of [-0.3, 0, 0.3]) { x.beginPath(); x.moveTo(u * r, -0.15 * r); x.quadraticCurveTo((u + 0.15) * r, -0.45 * r, u * r, -0.75 * r); x.stroke(); } break;
+    case 'sweets':
+      x.fillRect(-0.7 * r, -0.05 * r, 1.4 * r, 0.6 * r); x.fillRect(-0.5 * r, -0.45 * r, r, 0.4 * r);
+      x.fillRect(-0.04 * r, -0.8 * r, 0.08 * r, 0.35 * r); break;
+    case 'clothes':
+      P([[-0.35, -0.7], [-0.85, -0.35], [-0.6, 0], [-0.4, -0.15], [-0.4, 0.75], [0.4, 0.75], [0.4, -0.15], [0.6, 0], [0.85, -0.35], [0.35, -0.7], [0, -0.5]]); break;
+    case 'hotel':
+      x.fillRect(-0.8 * r, -0.1 * r, 1.6 * r, 0.4 * r); x.fillRect(-0.8 * r, -0.6 * r, 0.16 * r, 1.2 * r); x.fillRect(0.64 * r, 0.1 * r, 0.16 * r, 0.5 * r);
+      x.beginPath(); x.arc(-0.35 * r, -0.3 * r, 0.18 * r, 0, Math.PI * 2); x.fill(); break;
+    case 'cinema':
+      x.beginPath(); x.arc(0, 0, 0.75 * r, 0, Math.PI * 2); x.stroke();
+      for (let k = 0; k < 5; k++) { const a = k * Math.PI * 0.4; x.beginPath(); x.arc(Math.cos(a) * 0.4 * r, Math.sin(a) * 0.4 * r, 0.14 * r, 0, Math.PI * 2); x.fill(); } break;
+    case 'fuel':
+      x.fillRect(-0.55 * r, -0.7 * r, 0.75 * r, 1.4 * r); x.beginPath(); x.moveTo(0.2 * r, -0.4 * r); x.lineTo(0.6 * r, -0.2 * r); x.lineTo(0.6 * r, 0.5 * r); x.stroke(); break;
+    case 'vehicle':
+      x.beginPath(); x.arc(0, 0, 0.72 * r, 0, Math.PI * 2); x.stroke(); x.beginPath(); x.arc(0, 0, 0.18 * r, 0, Math.PI * 2); x.fill();
+      for (let k = 0; k < 3; k++) { const a = k * Math.PI * 2 / 3; x.beginPath(); x.moveTo(0, 0); x.lineTo(Math.cos(a) * 0.7 * r, Math.sin(a) * 0.7 * r); x.stroke(); } break;
+    case 'office':
+      x.fillRect(-0.55 * r, -0.75 * r, 1.1 * r, 1.5 * r); x.fillStyle = 'rgba(0,0,0,0.35)';
+      for (let i = 0; i < 2; i++) for (let j = 0; j < 3; j++) x.fillRect((-0.38 + i * 0.46) * r, (-0.55 + j * 0.42) * r, 0.3 * r, 0.26 * r); break;
+    default: // shopping bag
+      x.fillRect(-0.6 * r, -0.3 * r, 1.2 * r, 1.05 * r); x.beginPath(); x.arc(0, -0.3 * r, 0.32 * r, Math.PI, 0); x.stroke();
+  }
+  x.restore();
+}
+
+function realBoard(x, cx, cy, s, W = 512, H = 128) {
+  const [bg, fg, acc, trade] = SHOP_BOARD_STYLE[s.kind] || SHOP_BOARD_STYLE.shop;
+  x.fillStyle = bg; x.fillRect(cx, cy, W, H);
+  x.strokeStyle = 'rgba(0,0,0,0.35)'; x.lineWidth = 6; x.strokeRect(cx + 3, cy + 3, W - 6, H - 6);
+  // icon disc on the left
+  x.fillStyle = 'rgba(0,0,0,0.14)'; x.beginPath(); x.arc(cx + 62, cy + H / 2, 46, 0, Math.PI * 2); x.fill();
+  boardIcon(x, s.kind, cx + 62, cy + H / 2, 32, acc);
+  const tx = cx + 120, tw = W - 136, mid = tx + tw / 2;
+  x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle';
+  if (s.mr) { // bilingual: Marathi on top, English below
+    fitFont(x, s.mr, tw, 50, 'bold', DEVANAGARI_FONT);
+    x.fillText(s.mr, mid, cy + H * 0.36);
+    fitFont(x, s.name.toUpperCase(), tw, 26, '900', LATIN_FONT, 12);
+    x.fillText(s.name.toUpperCase(), mid, cy + H * 0.76);
+  } else {
+    fitFont(x, s.name.toUpperCase(), tw, 46, '900', LATIN_FONT, 14);
+    x.fillText(s.name.toUpperCase(), mid, cy + H * 0.4);
+    x.font = `600 22px ${DEVANAGARI_FONT}`; x.globalAlpha = 0.9;
+    x.fillText(`${trade} · लातूर`, mid, cy + H * 0.8); x.globalAlpha = 1;
+  }
+  boardWear(x, cx, cy, W, H);
+}
+
+// 4 x 16 atlas (2048 x 2048): tiles 0..47 real places (in the given order), 48..63 fictional fillers.
+// Returns {map, emissive}; the emissive copy lets the boards glow at night.
+export function shopBoardAtlas(shops) {
+  const list = shops.slice(0, SHOP_BOARD_TILES);
+  return once('shopboards:' + list.map((s) => s.i).join(','), () => {
+    const W = 512, H = 128, c = canvas(W * 4, H * 16), x = c.getContext('2d', { willReadFrequently: true });
+    for (let i = 0; i < 64; i++) {
+      const cx = (i % 4) * W, cy = Math.floor(i / 4) * H;
+      if (i < list.length) realBoard(x, cx, cy, list[i]); else fillerBoard(x, cx, cy, (((i - SHOP_BOARD_TILES) % 16) + 16) % 16);
+    }
+    const t = tex(c, { repeat: false }); t.generateMipmaps = true;
+    return { map: t, emissive: t };
   });
 }
 

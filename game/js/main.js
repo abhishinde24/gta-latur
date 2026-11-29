@@ -24,8 +24,10 @@ import { edgePose } from './roadgraph.js';
 import { Sound } from './audio.js';
 import { Radio } from './radio.js';
 import { buildStreetLife, radialTexture } from './streetlife.js';
-import { nightUniform, nightDecals } from './world.js';
+import { nightUniform, nightDecals, nightEmissive } from './world.js';
 import { FareLoop } from './fare-hud.js';
+import { Menu } from './menu.js';
+import { setLabel, setIcon } from './ui.js';
 
 const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug');
@@ -34,7 +36,25 @@ const PROF = params.has('prof') ? { t: 0, acc: {}, n: 0, start() { this.t = perf
 if (PROF) window.__prof = PROF;
 const loadFill = document.getElementById('load-fill');
 const loadMsg = document.getElementById('load-msg');
-const setLoad = (f, msg) => { loadFill.style.width = `${Math.round(f * 100)}%`; if (msg) loadMsg.textContent = msg; };
+const loadPct = document.getElementById('load-pct'), loadAuto = document.getElementById('load-auto');
+const setLoad = (f, msg) => {
+  loadFill.style.width = `${Math.round(f * 100)}%`; loadPct.textContent = `${Math.round(f * 100)}%`;
+  loadAuto.style.setProperty('--p', f.toFixed(3));
+  if (msg) loadMsg.textContent = msg;
+};
+// rotating tips under the loading bar (Marathi first, English after)
+const LOAD_TIPS = [
+  'हात दाखवणाऱ्या प्रवाशाजवळ थांबा · stop by a waving passenger to start a fare',
+  'हवालदार दिसला की हळू चला · slow down when a havaldar is watching',
+  'गोलाईभोवती खरी दुकानं आहेत · the shops around the Golai have their real names',
+  'Esc दाबा: सेटिंग्ज आणि नियंत्रणं · press Esc for settings and controls',
+  'H: हॉर्न वाजवा, वाट मोकळी करा · H sounds the horn and clears the way',
+];
+const loadTip = document.getElementById('load-tip');
+let tipI = Math.floor(Math.random() * LOAD_TIPS.length);
+const showTip = () => { loadTip.textContent = LOAD_TIPS[tipI++ % LOAD_TIPS.length]; };
+showTip();
+const tipTimer = setInterval(showTip, 3200);
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 
 async function start() {
@@ -64,7 +84,7 @@ async function start() {
   const lms = buildLandmarks(scene, map, layout);
   const street = buildStreetLife(scene, layout.clutter);
   const headLight = { mat: null, night: 0 }; // filled in once the auto exists
-  env.onPreset.push((night) => { street.setNight(night); nightUniform.value = night; headLight.night = night; if (headLight.mat) headLight.mat.opacity = 0.55 * night; for (const dcl of nightDecals) { dcl.mat.opacity = dcl.max * night; dcl.mat.visible = night > 0.05; } });
+  env.onPreset.push((night) => { street.setNight(night); nightUniform.value = night; headLight.night = night; if (headLight.mat) headLight.mat.opacity = 0.55 * night; for (const dcl of nightDecals) { dcl.mat.opacity = dcl.max * night; dcl.mat.visible = night > 0.05; } for (const e of nightEmissive) e.mat.emissive.setScalar(e.max * night); });
   world.setViewDistance(settings.drawDistance);
   // building detail pass per quality: only High. Medium was already at 298 of its 300 draw calls
   // without it, and even the 'lite' shop boards alone take the chase view to 302.
@@ -181,8 +201,8 @@ async function start() {
     popEl.textContent = pop.text;
     say(p, PUNCHED_LINES[(punchCount + p.i) % PUNCHED_LINES.length], 2.4);
     peds.scare(p.x, p.z, 8, p);
-    const witnesses = peds.peds.some((q) => q.active && q !== p && Math.hypot(q.x - walker.x, q.z - walker.z) < 25);
-    police.addHeat(witnesses ? 0.5 : 0.25, 'punched someone');
+    // only a havaldar who sees it counts (no warning for a punch)
+    const witnesses = !!police.report('punched someone', 0.5, walker.x, walker.z, { instant: true });
     const L = punchLog[punchLog.length - 1]; if (L) { L.landed = true; L.witnesses = witnesses; }
   }
   // per frame, on foot
@@ -195,15 +215,22 @@ async function start() {
     if (g && greetT >= 1 && !bubble) { peds.greet(g, walker.x, walker.z); say(g, GREET_LINES[(g.i + Math.floor(peds.time)) % GREET_LINES.length], 2.2); greetFor = null; greetT = 0; }
   }
   const qChip = document.getElementById('quality-chip'), mChip = document.getElementById('mute-chip');
-  qChip.textContent = 'Quality: ' + settings.label;
+  setLabel(qChip, 'Quality: ' + settings.label);
   qChip.addEventListener('click', () => settings.cycle());
-  mChip.textContent = sound.muted ? 'Sound off' : 'Sound on';
-  mChip.addEventListener('click', () => { sound.setMuted(!sound.muted); mChip.textContent = sound.muted ? 'Sound off' : 'Sound on'; });
+  const syncMute = () => { setLabel(mChip, sound.muted ? 'Sound off' : 'Sound on'); setIcon(mChip, sound.muted ? 'i-mute' : 'i-sound'); };
+  syncMute();
+  mChip.addEventListener('click', () => { sound.setMuted(!sound.muted); syncMute(); });
   // Radio: nothing loads from YouTube until this chip is tapped
   const radio = new Radio({ onPlayingChange: (on) => { sound.duck = on ? 0.4 : 1; } });
   const rChip = document.getElementById('radio-chip');
   rChip.addEventListener('click', () => { radio.toggle(); rChip.blur(); }); // blur: Space must not re-toggle it
   radio.startDefault(); // radio on by default: panel stays hidden, Latur FM plays on the first gesture
+  // menu / settings sheet: pauses the game while open
+  let paused = false;
+  const menu = new Menu({ settings, sound, env,
+    onPause: (p) => { paused = p; sound.setPaused(p); },
+    onRadio: () => { if (document.getElementById('radio').hidden) radio.toggle(); },
+    onSound: syncMute });
   const FOOT_CAM = { back: 3.6, height: 1.9, ahead: 2.0, lookY: 1.5, foot: true };
   const VEH_CAM = { bike: { back: 4.6, height: 2.3, ahead: 3, lookY: 1.1 }, car: { back: 6.8, height: 3.0, ahead: 4, lookY: 1.2 },
     tractor: { back: 7.2, height: 3.5, ahead: 3.5, lookY: 1.6 }, bus: { back: 13.5, height: 5.8, ahead: 5, lookY: 2.3 } };
@@ -266,14 +293,14 @@ async function start() {
       const dx = a.x + rx * (a.T.half + 0.9), dz = a.z + rz * (a.T.half + 0.9);
       const ped = peds.spawnDriver(layout.colliders.blocked(dx, dz, 0.4) ? a.x - rx * (a.T.half + 0.9) : dx, layout.colliders.blocked(dx, dz, 0.4) ? a.z - rz * (a.T.half + 0.9) : dz, a.yaw);
       bubble = { ped, t: 3.2, text: LINES[Math.floor(Math.random() * LINES.length)] };
-      if (peds.peds.some((p) => p.active && p !== ped && Math.hypot(p.x - W.x, p.z - W.z) < 25)) police.addHeat(0.4, 'took a vehicle in front of people');
+      police.report('took a vehicle', 0.4, W.x, W.z, { instant: true });
       takes.push(a.type); enter(v);
     } else {
       const { b, i, type } = best; b.taken = true;
       if (b.cid !== undefined) layout.colliders.disable(b.cid);
       street.hideParked(type, i);
       const v = makeVehicle(type === 'bike' ? 'bike' : 'auto', b.x, b.z, b.yaw, b.tint || 0);
-      if (peds.peds.some((p) => p.active && Math.hypot(p.x - W.x, p.z - W.z) < 25)) police.addHeat(0.25, 'took a parked vehicle in front of people');
+      police.report('took a parked vehicle', 0.25, W.x, W.z, { instant: true });
       takes.push('parked-' + type); enter(v);
     }
     return true;
@@ -281,8 +308,11 @@ async function start() {
   const takes = [];
 
   // ---- traffic police
-  const police = new PoliceSim(graph, layout.colliders);
+  const PATROLS = { low: 3, medium: 4, high: 5 };
+  const police = new PoliceSim(graph, layout.colliders, { patrols: PATROLS[settings.level] });
+  settings.onChange((st) => police.setPatrols(PATROLS[st.level]));
   const heatEl = document.getElementById('heat'), capEls = [...heatEl.querySelectorAll('.cap')];
+  const susEl = document.getElementById('heat-sus'), alertEl = document.getElementById('police-alert');
   const challanEl = document.getElementById('challan');
   let challanT = 0, lastHeatQ = 0, wrongT = 0, hootT = 0;
   const CHALLAN_LINES = ['हवालदार: नियम पाळा, भाऊ!', 'हवालदार: हळू चालवा!', 'हवालदार: पुन्हा नको हं!'];
@@ -324,7 +354,7 @@ async function start() {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, s.pixelRatio));
     world.setViewDistance(s.drawDistance); world.setDetail(DETAIL[s.level]); env.setDrawDistance(s.drawDistance); env.setShadows(s.shadow);
     traffic.setDensity(trafficTarget(), Math.max(300, s.drawDistance * 0.75)); peds.setDensity(pedTarget());
-    qChip.textContent = 'Quality: ' + s.label;
+    setLabel(qChip, 'Quality: ' + s.label);
   });
 
   function resize() {
@@ -360,6 +390,7 @@ async function start() {
   function frame(now, synthetic = false) {
     if (!synthetic) requestAnimationFrame(frame); // schedule first: an error in one frame must not stop the game (it is still reported)
     if (manual && !synthetic) return;
+    if (paused && !synthetic) { last = now; return; } // menu open: the world stands still
     if (PROF) PROF.start();
     let dt = Math.min(0.1, (now - last) / 1000); // clamp long frames
     last = now;
@@ -382,7 +413,7 @@ async function start() {
     let n = 0;
     // a teleport (place(), back to road), another vehicle or getting in / out: no blend from the old spot
     const rkey = `${vehicles.indexOf(veh)}|${phys.placed}|${mode}|${walker.placed}`;
-    if (rkey !== RP.key) { RP.key = rkey; snapV(phys, RP.pv); snapW(walker, RP.pw); }
+    if (rkey !== RP.key) { RP.key = rkey; snapV(phys, RP.pv); snapW(walker, RP.pw); hud.setVehicle(driving ? veh.type : 'foot', phys.T.maxSpeed); }
     while (acc >= STEP && n < 24) {
       snapV(phys, RP.pv); if (!driving) snapW(walker, RP.pw);
       phys.step(STEP, driving ? inp : parked);
@@ -401,7 +432,7 @@ async function start() {
     const caught = police.state === 'caught';
     // bumps are counted per vehicle (each has its own phys.hits): new ones since the last frame, while driving
     const hitsNow = phys.hits || 0, newHits = driving ? Math.max(0, hitsNow - (phys.hitsSeen || 0)) : 0;
-    if (driving && !caught && hitsNow > (phys.hitsSeen || 0)) police.addHeat(0.25, 'bumped a vehicle');
+    if (driving && !caught && hitsNow > (phys.hitsSeen || 0)) police.report('bumped a vehicle', 0.25, phys.x, phys.z);
     phys.hitsSeen = hitsNow;
     if (driving && !caught) {
       const sp = Math.abs(phys.forwardSpeed);
@@ -412,14 +443,16 @@ async function start() {
         const fx = -Math.sin(phys.h), fz = -Math.cos(phys.h), sg = Math.sign(fx * sdx + fz * sdz) || 1;
         const tdx = sdx / sl * sg, tdz = sdz / sl * sg; // travel direction along the road
         const ox = phys.x - r.x, oz = phys.z - r.z, rightOff = ox * -tdz + oz * tdx; // right(d) = (-dz, dx)
-        if (rightOff > 1.0) { wrongT += dt; if (wrongT > 1) police.addHeat(0.15 * dt, 'driving on the wrong side'); } else wrongT = 0;
+        if (rightOff > 1.0) { wrongT += dt; if (wrongT > 1) police.report('driving on the wrong side', 0.15 * dt, phys.x, phys.z); } else wrongT = 0;
       } else wrongT = 0;
-      if (dG < 120 && sp > 13) police.addHeat(0.2 * dt, 'speeding near the Golai');
-      if ((!r || !r.onRoad) && sp > 2 && dG < 300) police.addHeat(0.15 * dt, 'driving on the footpath');
+      // rash driving: only when a havaldar close by sees it (no fixed speed zones)
+      if (sp > 12.5) police.report('rash driving', 0.2 * dt, phys.x, phys.z, { maxD: 25 });
+      if ((!r || !r.onRoad) && sp > 2 && dG < 300) police.report('driving on the footpath', 0.15 * dt, phys.x, phys.z);
     }
     footUpdate(dt);
     const hl = driving ? 'horn' : 'punch'; if (hornBtn && hornBtn.textContent !== hl) { hornBtn.textContent = hl; hornBtn.setAttribute('aria-label', driving ? 'Horn' : 'Punch'); }
     const pPolice = { x: player.x, z: player.z, h: player.h, speed: Math.abs(player.forwardSpeed), circles: autoCircles };
+    police.night = nightUniform.value;
     police.update(dt, pPolice, peds.peds);
     if (PROF) PROF.mark('police');
     if (police.units.some((u) => u.active && u.type === 'jeep' && u.mode === 'chase')) { hootT -= dt; if (hootT <= 0) { hootT = 2.5; sound.hooter(); } }
@@ -440,7 +473,15 @@ async function start() {
     // HUD: heat meter, speech bubble, challan card
     const hq = Math.round(police.heat * 2);
     capEls.forEach((el, i) => { el.classList.toggle('full', police.heat >= i + 1); el.classList.toggle('half', police.heat > i + 0.25 && police.heat < i + 1); });
-    heatEl.classList.toggle('on', police.heat > 0.01);
+    heatEl.classList.toggle('on', police.heat > 0.01 || police.sus > 0.01);
+    heatEl.classList.toggle('seen', police.watched);
+    susEl.style.width = `${Math.round(police.sus * 100)}%`;
+    { // "!" over the havaldar who just spotted you
+      const u = police.units.find((q) => q.active && q.alertT > 0) || (police.sus > 0.05 && police.susBy && police.susBy.active ? police.susBy : null);
+      const v = u ? new THREE.Vector3(u.x, 2.6, u.z).project(cam.cam) : null;
+      if (!v || v.z > 1 || topDown) alertEl.hidden = true;
+      else { alertEl.hidden = false; alertEl.classList.toggle('full', u.alertT > 0); alertEl.style.left = ((v.x + 1) / 2 * innerWidth) + 'px'; alertEl.style.top = ((1 - v.y) / 2 * innerHeight) + 'px'; }
+    }
     if (hq > lastHeatQ) { heatEl.classList.remove('pulse'); void heatEl.offsetWidth; heatEl.classList.add('pulse'); }
     lastHeatQ = hq;
     if (challanT > 0) { challanT -= dt; if (challanT <= 0) challanEl.hidden = true; }
@@ -493,7 +534,7 @@ async function start() {
   if (topDown) cam.setTop(0, 0, 600);
   requestAnimationFrame(frame);
 
-  setLoad(1, 'Ready');
+  setLoad(1, 'Ready'); clearInterval(tipTimer);
   const loading = document.getElementById('loading');
   loading.classList.add('gone');
   setTimeout(() => loading.remove(), 800);
@@ -501,7 +542,7 @@ async function start() {
   if (DEBUG) {
     // Test hooks for tools/verify.mjs (only with ?debug).
     window.__latur = {
-      map, layout, world, renderer, scene, cam, THREE, input,
+      map, layout, world, renderer, scene, cam, THREE, input, menu, hud, get paused() { return paused; },
       get phys() { return phys; }, get veh() { return veh; }, player: person, radio, vehicles, police, takes, get bubble() { return bubble; },
       get challanShown() { return !challanEl.hidden; },
       // put a stopped traffic vehicle of a given type on the road next to (x, z)
@@ -621,5 +662,10 @@ async function start() {
 start().catch((err) => {
   console.error(err);
   loadMsg.textContent = 'Could not start: ' + (err && err.message ? err.message : String(err));
-  loadMsg.classList.add('error');
+  loadMsg.classList.add('error'); clearInterval(tipTimer);
+  // offer a lighter retry unless we are already on Low
+  if (params.get('quality') !== 'low') {
+    const retry = document.getElementById('load-retry'); retry.hidden = false;
+    retry.addEventListener('click', () => { const q = new URLSearchParams(location.search); q.set('quality', 'low'); location.search = q.toString(); });
+  }
 });

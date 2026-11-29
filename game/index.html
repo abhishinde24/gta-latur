@@ -6,52 +6,111 @@
   <meta name="theme-color" content="#3b1f4a">
   <title>GTA Latur</title>
   <link rel="icon" href="data:,">
+  <link rel="preload" href="fonts/baloo2-600-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="fonts/fonts.css">
   <link rel="stylesheet" href="css/style.css">
   <script type="importmap">
     { "imports": { "three": "./vendor/three/three.module.js" } }
   </script>
 </head>
 <body>
+  <!-- icon sprite: original line icons, coloured by currentColor -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-radio" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7 8 17 3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="15.5" cy="14" r="2.6" fill="currentColor"/><path d="M6.5 12.5h4M6.5 15.5h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+      <symbol id="i-note" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="6.5" cy="18" r="2.8" fill="currentColor"/><circle cx="17.5" cy="16" r="2.8" fill="currentColor"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z" fill="currentColor"/></symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4.5" width="4" height="15" rx="1" fill="currentColor"/><rect x="14" y="4.5" width="4" height="15" rx="1" fill="currentColor"/></symbol>
+      <symbol id="i-prev" viewBox="0 0 24 24"><path d="M18 5v14L8 12z" fill="currentColor"/><rect x="5" y="5" width="3" height="14" rx="1" fill="currentColor"/></symbol>
+      <symbol id="i-next" viewBox="0 0 24 24"><path d="M6 5v14l10-7z" fill="currentColor"/><rect x="16" y="5" width="3" height="14" rx="1" fill="currentColor"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></symbol>
+      <symbol id="i-dock" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><rect x="12" y="12" width="7" height="5" rx="1" fill="currentColor"/></symbol>
+      <symbol id="i-left" viewBox="0 0 24 24"><path d="M16 4 6 12l10 8z" fill="currentColor"/></symbol>
+      <symbol id="i-right" viewBox="0 0 24 24"><path d="M8 4l10 8-10 8z" fill="currentColor"/></symbol>
+      <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 3 20 19 12 15 4 19z" fill="currentColor"/></symbol>
+      <symbol id="i-reset" viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.2-5.1" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M4 3.5v5h5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6.5h16M4 12h16M4 17.5h16" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></symbol>
+      <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.5h4l5-4.5v14l-5-4.5H4z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+      <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9.5h4l5-4.5v14l-5-4.5H4z" fill="currentColor"/><path d="M16.5 9.5l5 5m0-5-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+      <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3.2" fill="currentColor"/></symbol>
+      <!-- vehicles (speedometer, loading bar) -->
+      <symbol id="v-auto" viewBox="0 0 32 20"><path d="M4 15V8c0-3 3-5 7-5h9c4 0 7 3 8 7l1 5z" fill="currentColor"/><circle cx="8" cy="16" r="3" fill="currentColor" stroke="#3b1f4a" stroke-width="1.4"/><circle cx="25" cy="16" r="3" fill="currentColor" stroke="#3b1f4a" stroke-width="1.4"/></symbol>
+      <symbol id="v-bike" viewBox="0 0 32 20"><circle cx="7" cy="14" r="4.5" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="25" cy="14" r="4.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M7 14l6-7h7l5 7M13 7l-2-3h-3M20 7l2-3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></symbol>
+      <symbol id="v-car" viewBox="0 0 32 20"><path d="M2 15v-4l4-1 4-5h11l5 5 4 1v4z" fill="currentColor"/><circle cx="8.5" cy="15.5" r="3" fill="currentColor" stroke="#3b1f4a" stroke-width="1.4"/><circle cx="23.5" cy="15.5" r="3" fill="currentColor" stroke="#3b1f4a" stroke-width="1.4"/></symbol>
+      <symbol id="v-bus" viewBox="0 0 32 20"><rect x="2" y="3" width="28" height="12" rx="2.5" fill="currentColor"/><circle cx="8" cy="16" r="2.6" fill="currentColor" stroke="#3b1f4a" stroke-width="1.4"/><circle cx="24" cy="16" r="2.6" fill="currentColor" stroke="#3b1f4a" stroke-width="1.4"/></symbol>
+      <symbol id="v-tractor" viewBox="0 0 32 20"><path d="M6 12V5h8l2 5h8v5H6z" fill="currentColor"/><circle cx="10" cy="14" r="5" fill="currentColor" stroke="#3b1f4a" stroke-width="1.6"/><circle cx="25" cy="16" r="3" fill="currentColor" stroke="#3b1f4a" stroke-width="1.4"/></symbol>
+      <symbol id="v-foot" viewBox="0 0 32 20"><circle cx="16" cy="3.5" r="2.6" fill="currentColor"/><path d="M16 7v6l-4 6M16 13l4 6M11 10h10" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+    </defs>
+  </svg>
+
   <canvas id="scene" aria-label="3D view of Latur"></canvas>
 
   <div id="hud" hidden>
     <div class="hail-layer" id="hail-layer" aria-hidden="true"></div>
-    <div class="title-card">
-      <div class="title-en">GTA Latur</div>
-      <div class="title-mr" lang="mr">GTA लातूर</div>
-    </div>
-    <div class="place-card" id="place">
-      <div class="place-road" id="place-road">…</div>
-      <div class="place-near" id="place-near"></div>
-    </div>
-    <!-- fares: wallet chip (driver, rupees, target bar) and the trip card; texts from js/fare-text.js -->
-    <div class="fare-col" id="fare-col">
-      <div class="wallet" id="wallet" aria-label="Wallet">
-        <div class="wallet-top"><span class="wallet-name" id="wallet-name"></span><span class="wallet-amt" id="wallet-amt"></span></div>
-        <div class="wallet-goal" id="wallet-goal" lang="mr"></div>
-        <div class="wallet-bar"><div class="wallet-fill" id="wallet-fill"></div></div>
+    <!-- top-left zone: who / where / money -->
+    <div class="zone zone-tl">
+      <div class="title-card">
+        <div class="title-en">GTA Latur</div>
+        <div class="title-mr" lang="mr">GTA लातूर</div>
       </div>
-      <div class="trip" id="trip" hidden aria-label="Trip">
-        <div class="trip-arrow" id="trip-arrow" aria-hidden="true">▲</div>
-        <div class="trip-text"><div class="trip-dest" id="trip-dest"></div><div class="trip-fare" id="trip-fare" lang="mr"></div></div>
+      <div class="place-card" id="place">
+        <div class="place-road" id="place-road">…</div>
+        <div class="place-near" id="place-near"></div>
+      </div>
+      <!-- fares: wallet chip (driver, rupees, target bar) and the trip card; texts from js/fare-text.js -->
+      <div class="fare-col" id="fare-col">
+        <div class="wallet" id="wallet" aria-label="Wallet">
+          <div class="wallet-top"><span class="wallet-name" id="wallet-name"></span><span class="wallet-amt" id="wallet-amt"></span></div>
+          <div class="wallet-goal" id="wallet-goal" lang="mr"></div>
+          <div class="wallet-bar"><div class="wallet-fill" id="wallet-fill"></div></div>
+        </div>
+        <div class="trip" id="trip" hidden aria-label="Trip">
+          <div class="trip-arrow" id="trip-arrow" aria-hidden="true"><svg class="ic"><use href="#i-up"/></svg></div>
+          <div class="trip-text"><div class="trip-dest" id="trip-dest"></div><div class="trip-fare" id="trip-fare" lang="mr"></div></div>
+        </div>
+      </div>
+      <div class="toast" id="toast" hidden role="status" aria-live="polite">
+        <div class="toast-mr" id="toast-mr" lang="mr"></div>
+        <div class="toast-en" id="toast-en"></div>
       </div>
     </div>
-    <div class="minimap-wrap">
-      <canvas id="minimap" aria-label="North-up minimap"></canvas>
-      <div class="minimap-n">N</div>
+    <!-- top-right zone: map, menu, police -->
+    <div class="zone zone-tr">
+      <div class="minimap-wrap">
+        <canvas id="minimap" aria-label="North-up minimap"></canvas>
+        <div class="minimap-n">N</div>
+      </div>
+      <div class="chips">
+        <button class="chip" id="menu-chip" aria-label="Menu and settings (Esc)"><svg class="ic"><use href="#i-menu"/></svg><span class="lbl">Menu</span></button>
+        <button class="chip desk" id="quality-chip" aria-label="Graphics quality"><svg class="ic"><use href="#i-gear"/></svg><span class="lbl">Medium</span></button>
+        <button class="chip desk" id="mute-chip" aria-label="Sound on or off"><svg class="ic"><use href="#i-sound"/></svg><span class="lbl">Sound on</span></button>
+        <button class="chip" id="radio-chip" aria-label="Show or hide the radio"><svg class="ic"><use href="#i-radio"/></svg><span class="lbl">Radio</span></button>
+      </div>
+      <div class="heat" id="heat" aria-label="Traffic police attention">
+        <svg class="heat-eye ic" aria-hidden="true"><use href="#i-eye"/></svg>
+        <div class="heat-caps"><span class="cap" data-i="0"><svg viewBox="0 0 32 22" aria-hidden="true"><path d="M3 15 C3 6 29 6 29 15 Z" /><rect x="1" y="15" width="30" height="4" rx="2" /><circle cx="16" cy="10" r="2.6" class="badge" /></svg></span><span class="cap" data-i="1"><svg viewBox="0 0 32 22" aria-hidden="true"><path d="M3 15 C3 6 29 6 29 15 Z" /><rect x="1" y="15" width="30" height="4" rx="2" /><circle cx="16" cy="10" r="2.6" class="badge" /></svg></span><span class="cap" data-i="2"><svg viewBox="0 0 32 22" aria-hidden="true"><path d="M3 15 C3 6 29 6 29 15 Z" /><rect x="1" y="15" width="30" height="4" rx="2" /><circle cx="16" cy="10" r="2.6" class="badge" /></svg></span></div>
+        <div class="heat-label" lang="mr">हवालदार</div>
+        <div class="heat-sus" aria-hidden="true"><div class="heat-sus-fill" id="heat-sus"></div></div>
+      </div>
     </div>
     <div class="speedo" id="speedo">
+      <svg class="speedo-ticks" viewBox="0 0 100 100" aria-hidden="true">
+        <!-- 0..80 km/h over 270 degrees: a tick every 10 km/h -->
+        <g stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+          <path d="M18.2 81.8l3.5-3.5"/><path d="M8.6 67.2l4.6-1.9"/><path d="M5 50h5"/><path d="M8.6 32.8l4.6 1.9"/><path d="M18.2 18.2l3.5 3.5"/>
+          <path d="M32.8 8.6l1.9 4.6"/><path d="M50 5v5"/><path d="M67.2 8.6l-1.9 4.6"/><path d="M81.8 18.2l-3.5 3.5"/>
+        </g>
+      </svg>
       <div class="speedo-ring" id="speedo-ring"></div>
       <div class="speedo-val" id="speed">0</div>
       <div class="speedo-unit">km/h</div>
+      <svg class="speedo-veh" id="speedo-veh" aria-hidden="true"><use href="#v-auto"/></svg>
     </div>
-    <div class="hint" id="hint">W A S D / arrows to drive · Space handbrake · H horn · E get out / in · R back to road · on foot: H / Space punch</div>
+    <div class="hint" id="hint">W A S D / arrows to drive · Space handbrake · H horn · E get out / in · R back to road · Esc menu · on foot: H / Space punch</div>
     <div class="prompt" id="prompt" hidden></div>
-    <div class="heat" id="heat" aria-label="Traffic police attention">
-      <div class="heat-caps"><span class="cap" data-i="0"><svg viewBox="0 0 32 22" aria-hidden="true"><path d="M3 15 C3 6 29 6 29 15 Z" /><rect x="1" y="15" width="30" height="4" rx="2" /><circle cx="16" cy="10" r="2.6" class="badge" /></svg></span><span class="cap" data-i="1"><svg viewBox="0 0 32 22" aria-hidden="true"><path d="M3 15 C3 6 29 6 29 15 Z" /><rect x="1" y="15" width="30" height="4" rx="2" /><circle cx="16" cy="10" r="2.6" class="badge" /></svg></span><span class="cap" data-i="2"><svg viewBox="0 0 32 22" aria-hidden="true"><path d="M3 15 C3 6 29 6 29 15 Z" /><rect x="1" y="15" width="30" height="4" rx="2" /><circle cx="16" cy="10" r="2.6" class="badge" /></svg></span></div>
-      <div class="heat-label" lang="mr">हवालदार</div>
-    </div>
     <div class="bubble" id="bubble" hidden></div>
+    <div class="police-alert" id="police-alert" hidden aria-hidden="true">!</div>
     <div class="pop" id="pop" hidden lang="mr"></div>
     <div class="challan" id="challan" hidden>
       <div class="challan-head" lang="mr">वाहतूक चलान</div>
@@ -72,23 +131,18 @@
       <div class="goal-line" id="goal-line" lang="mr"></div>
       <div class="goal-next" id="goal-next" lang="mr"></div>
     </div>
-    <div class="chips">
-      <button class="chip" id="quality-chip" aria-label="Graphics quality">Medium</button>
-      <button class="chip" id="mute-chip" aria-label="Sound on or off">Sound on</button>
-      <button class="chip" id="radio-chip" aria-label="Show or hide the radio">📻 Radio</button>
-    </div>
   </div>
 
   <div id="touch" hidden>
     <div class="t-left">
-      <button class="t-btn steer" data-ctl="left" aria-label="Steer left"><span>◀</span></button>
-      <button class="t-btn steer" data-ctl="right" aria-label="Steer right"><span>▶</span></button>
+      <button class="t-btn steer" data-ctl="left" aria-label="Steer left"><svg class="ic"><use href="#i-left"/></svg></button>
+      <button class="t-btn steer" data-ctl="right" aria-label="Steer right"><svg class="ic"><use href="#i-right"/></svg></button>
     </div>
     <div class="t-right">
       <button class="t-btn brake" data-ctl="brake" aria-label="Brake / reverse"><span>BRAKE</span></button>
       <button class="t-btn gas" data-ctl="gas" aria-label="Accelerate"><span>GO</span></button>
     </div>
-    <button class="t-btn small reset" data-ctl="reset" aria-label="Back to road">↺ road</button>
+    <button class="t-btn small reset" data-ctl="reset" aria-label="Back to road"><svg class="ic"><use href="#i-reset"/></svg><span>road</span></button>
     <div class="t-extra">
       <button class="t-btn horn" data-ctl="horn" aria-label="Horn">horn</button>
       <button class="t-btn door" data-ctl="door" id="door-btn" aria-label="Get out or in">get out</button>
@@ -99,20 +153,21 @@
   <div class="radio" id="radio" hidden>
     <div class="radio-bar">
       <span class="radio-title">Radio</span>
-      <button class="radio-play" id="radio-play" aria-label="Play or pause the radio">▶ Play</button>
-      <button class="radio-btn" id="radio-prev" aria-label="Previous song">⏮</button>
-      <button class="radio-btn" id="radio-next" aria-label="Next song">⏭</button>
-      <span class="radio-hint" id="radio-hint"><span lang="mr">▶ दाबा</span></span>
-      <button class="radio-btn" id="radio-dock" aria-label="Dock the radio in a corner">▭</button>
-      <button class="radio-btn" id="radio-close" aria-label="Hide the radio (music keeps playing; YouTube pauses)">✕</button>
+      <button class="radio-play" id="radio-play" aria-label="Play or pause the radio"><svg class="ic"><use href="#i-play"/></svg><span class="lbl">Play</span></button>
+      <button class="radio-btn" id="radio-prev" aria-label="Previous song"><svg class="ic"><use href="#i-prev"/></svg></button>
+      <button class="radio-btn" id="radio-next" aria-label="Next song"><svg class="ic"><use href="#i-next"/></svg></button>
+      <span class="radio-hint" id="radio-hint"><span lang="mr">Play दाबा</span></span>
+      <button class="radio-btn" id="radio-dock" aria-label="Dock the radio in a corner"><svg class="ic"><use href="#i-dock"/></svg></button>
+      <button class="radio-btn" id="radio-close" aria-label="Hide the radio (music keeps playing; YouTube pauses)"><svg class="ic"><use href="#i-close"/></svg></button>
     </div>
     <div class="radio-now">
-      <div class="radio-song" id="radio-song">🎵 Latur FM</div>
+      <svg class="ic radio-note" aria-hidden="true"><use href="#i-note"/></svg>
+      <div class="radio-song" id="radio-song">Latur FM</div>
       <input type="range" class="radio-seek" id="radio-seek" min="0" max="1000" value="0" aria-label="Seek">
       <span class="radio-time" id="radio-time">0:00</span>
     </div>
     <div class="radio-stations" role="tablist">
-      <button class="radio-st on" id="radio-st-fm" role="tab">🎵 Latur FM</button>
+      <button class="radio-st on" id="radio-st-fm" role="tab">Latur FM</button>
       <button class="radio-st" id="radio-st-yt" role="tab">YouTube playlist</button>
     </div>
     <div class="radio-body">
@@ -125,13 +180,85 @@
     </div>
   </div>
 
+  <!-- Menu / settings sheet (Esc or the Menu chip). The game pauses while it is open. -->
+  <div class="menu-scrim" id="menu" hidden>
+    <div class="menu" role="dialog" aria-modal="true" aria-labelledby="menu-title">
+      <div class="menu-head">
+        <div><div class="menu-title" id="menu-title">Paused</div><div class="menu-sub" lang="mr">खेळ थांबला आहे</div></div>
+        <button class="menu-close" id="menu-close" aria-label="Close the menu and resume"><svg class="ic"><use href="#i-close"/></svg></button>
+      </div>
+      <div class="menu-tabs" role="tablist">
+        <button class="menu-tab on" role="tab" aria-selected="true" data-tab="settings">Settings</button>
+        <button class="menu-tab" role="tab" aria-selected="false" data-tab="controls">Controls</button>
+        <button class="menu-tab" role="tab" aria-selected="false" data-tab="credits">Credits</button>
+      </div>
+      <section class="menu-pane" data-pane="settings">
+        <div class="menu-row"><span class="menu-label" id="lbl-quality">Graphics</span>
+          <div class="seg" role="radiogroup" aria-labelledby="lbl-quality" id="menu-quality">
+            <button role="radio" data-v="low">Low</button><button role="radio" data-v="medium">Medium</button><button role="radio" data-v="high">High</button>
+          </div></div>
+        <div class="menu-row"><span class="menu-label" id="lbl-light">Time of day</span>
+          <div class="seg" role="radiogroup" aria-labelledby="lbl-light" id="menu-light">
+            <button role="radio" data-v="day">Day</button><button role="radio" data-v="dusk">Dusk</button><button role="radio" data-v="night">Night</button>
+          </div></div>
+        <div class="menu-row"><label class="menu-label" for="menu-volume">Volume</label>
+          <input type="range" id="menu-volume" min="0" max="100" value="60"></div>
+        <div class="menu-row"><span class="menu-label">Sound</span>
+          <button class="menu-btn" id="menu-mute"><svg class="ic"><use href="#i-sound"/></svg><span class="lbl">Sound on</span></button></div>
+        <div class="menu-row"><span class="menu-label">Music</span>
+          <button class="menu-btn" id="menu-radio"><svg class="ic"><use href="#i-radio"/></svg><span class="lbl">Open radio</span></button></div>
+        <button class="menu-resume" id="menu-resume">Resume <span lang="mr">· चला!</span></button>
+      </section>
+      <section class="menu-pane" data-pane="controls" hidden>
+        <table class="keys">
+          <thead><tr><th>Action</th><th>Keyboard</th><th>Phone</th></tr></thead>
+          <tbody>
+            <tr><td>Accelerate</td><td><kbd>W</kbd> / <kbd>↑</kbd></td><td>GO</td></tr>
+            <tr><td>Brake / reverse</td><td><kbd>S</kbd> / <kbd>↓</kbd></td><td>BRAKE</td></tr>
+            <tr><td>Steer</td><td><kbd>A</kbd> <kbd>D</kbd> / <kbd>←</kbd> <kbd>→</kbd></td><td>left / right</td></tr>
+            <tr><td>Handbrake</td><td><kbd>Space</kbd></td><td>–</td></tr>
+            <tr><td>Horn / punch</td><td><kbd>H</kbd> / <kbd>Space</kbd></td><td>horn</td></tr>
+            <tr><td>Get out / in</td><td><kbd>E</kbd> or <kbd>F</kbd></td><td>get out</td></tr>
+            <tr><td>Back to road</td><td><kbd>R</kbd></td><td>road</td></tr>
+            <tr><td>Menu</td><td><kbd>Esc</kbd></td><td>Menu</td></tr>
+          </tbody>
+        </table>
+      </section>
+      <section class="menu-pane" data-pane="credits" hidden>
+        <ul class="credits">
+          <li>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors (ODbL). Shop and place names come from OpenStreetMap.</li>
+          <li>Fonts: Baloo 2 and Mukta by Ek Type, SIL Open Font License 1.1.</li>
+          <li>3D engine: three.js (MIT licence).</li>
+          <li>Fan project, not affiliated with Rockstar Games. The art, signs and sounds are made for this game.</li>
+        </ul>
+      </section>
+    </div>
+  </div>
+
   <div class="attribution">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors</div>
 
   <div id="loading">
+    <svg class="load-sky" viewBox="0 0 400 120" aria-hidden="true">
+      <!-- an original Latur skyline: houses, a water tank, the Ganj Golai dome and arcade, a temple spire -->
+      <g fill="currentColor">
+        <rect x="20" y="64" width="34" height="56"/><rect x="58" y="78" width="26" height="42"/>
+        <path d="M96 120V44h4l6-10h6l6 10h4v76z"/><rect x="104" y="20" width="10" height="16"/>
+        <path d="M150 120V70h100v50z"/><path d="M168 70a32 30 0 0 1 64 0z"/><rect x="197" y="26" width="6" height="14"/><circle cx="200" cy="24" r="4"/>
+        <rect x="262" y="80" width="30" height="40"/><path d="M300 120V62l12-26 12 26v58z"/><rect x="310" y="22" width="4" height="14"/>
+        <rect x="334" y="74" width="44" height="46"/>
+      </g>
+      <g fill="none" stroke="#ffd88a" stroke-width="3" opacity=".55"><path d="M156 120v-18a10 10 0 0 1 20 0v18M190 120v-18a10 10 0 0 1 20 0v18M224 120v-18a10 10 0 0 1 20 0v18"/></g>
+    </svg>
     <div class="load-title">GTA Latur</div>
     <div class="load-sub" lang="mr">GTA लातूर</div>
-    <div class="load-bar"><div id="load-fill"></div></div>
+    <div class="load-track">
+      <div class="load-bar"><div id="load-fill"></div></div>
+      <svg class="load-auto" id="load-auto" viewBox="0 0 32 20" aria-hidden="true"><use href="#v-auto"/></svg>
+    </div>
     <div class="load-msg" id="load-msg">Loading the city…</div>
+    <div class="load-pct" id="load-pct">0%</div>
+    <div class="load-tip" id="load-tip"></div>
+    <button class="load-retry" id="load-retry" hidden>Try Low quality</button>
   </div>
 
   <script type="module" src="js/main.js"></script>

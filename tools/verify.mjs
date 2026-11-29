@@ -13,7 +13,7 @@ import { fareFor } from '../game/js/fares.js';
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..');
 const shots = join(root, 'screenshots');
-mkdirSync(shots, { recursive: true });
+mkdirSync(join(shots, 'golai'), { recursive: true }); // some checks save into golai/ before photoViews() runs
 const CHROME = process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const PORT = 8100 + Math.floor(Math.random() * 800); // avoids the common 8000/8080
 const BASE = `http://127.0.0.1:${PORT}/game/`;
@@ -146,7 +146,7 @@ try {
     const L = window.__latur; L.fares.enabled = false;
     window.__fx = {
       async run(cond, n = 600) { L.manualFrames(true); for (let i = 0; i < n; i++) { L.tick(100); if (cond()) return i + 1; if (i % 4 === 3) await new Promise((r) => setTimeout(r, 0)); } return 0; },
-      calmPolice() { const P = L.police; P.setHeat(0); P.state = 'idle'; P.slowT = 0; P.caughtT = 0; P.spawnT = 1e9; for (const u of P.units) u.active = false; },
+      calmPolice() { const P = L.police; P.setHeat(0); P.sus = 0; P.state = 'idle'; P.slowT = 0; P.caughtT = 0; P.spawnT = 1e9; P.setPatrols(0); for (const u of P.units) u.active = false; },
       // someone standing at a reachable spot by the road `ahead` m in front of the auto (the open side), others nearby cleared
       placeHailer(ahead = 22) {
         const ph = L.phys, fx = -Math.sin(ph.h), fz = -Math.cos(ph.h), lx = -Math.cos(ph.h), lz = Math.sin(ph.h);
@@ -465,8 +465,8 @@ try {
       return { mode: L.mode, type: L.veh.type, taken: L.layout.clutter.bikes.some((q) => q.taken), last: L.takes[L.takes.length - 1] };
     });
     check(parked.mode === 'drive' && parked.type === 'bike' && parked.taken, `a parked motorbike can be taken too (${parked.last})`);
-    // bumping a vehicle raises the heat
-    const bump = await page.evaluate(() => { const L = window.__latur, s = L.layout.spawn; L.police.setHeat(0); L.police.state = 'idle'; L.police.slowT = 0; L.police.spawnT = 1e9; for (const u of L.police.units) u.active = false; L.phys.place(s.x, s.z, s.heading); const fx = -Math.sin(s.heading), fz = -Math.cos(s.heading); L.spawnAgentAt('car', s.x + fx * 9, s.z + fz * 9); return L.police.heat; });
+    // bumping a vehicle in front of a havaldar raises the heat (he stands 10 m behind, looking up the street)
+    const bump = await page.evaluate(() => { const L = window.__latur, s = L.layout.spawn; L.police.setHeat(0); L.police.sus = 0; L.police.state = 'idle'; L.police.slowT = 0; L.police.spawnT = 1e9; L.police.setPatrols(0); for (const u of L.police.units) u.active = false; L.phys.place(s.x, s.z, s.heading); const fx = -Math.sin(s.heading), fz = -Math.cos(s.heading); L.spawnAgentAt('car', s.x + fx * 9, s.z + fz * 9); L.police.placeUnit(s.x - fx * 10, s.z - fz * 10, s.heading); return L.police.heat; });
     await page.keyboard.down('KeyW');
     let heatB = 0, hits0 = await page.evaluate(() => window.__latur.phys.hits || 0), hits = hits0;
     for (const tEnd = Date.now() + 40000; Date.now() < tEnd;) { [heatB, hits] = await page.evaluate(() => [window.__latur.police.heat, window.__latur.phys.hits || 0]); if (hits > hits0 && heatB > 0.1) break; await sleep(200); }
@@ -541,6 +541,8 @@ try {
       const L = window.__latur, fx = -Math.sin(sp.h), fz = -Math.cos(sp.h);
       L.walker.place(sp.x, sp.z, sp.h);
       const p = L.placePed(sp.x + fx * 1.0, sp.z + fz * 1.0, sp.h + Math.PI); L.__victim = p;
+      // a havaldar watching from 12 m behind (only a punch he sees counts)
+      const P = L.police; P.setPatrols(0); P.spawnT = 1e9; for (const u of P.units) u.active = false; P.placeUnit(sp.x - fx * 12, sp.z - fz * 12, sp.h);
       return p.i;
     }, spot);
     await page.evaluate(() => { window.__latur.n0 = window.__latur.punchCount; });
@@ -556,7 +558,7 @@ try {
     }
     const lines = await page.evaluate(() => window.__latur.PUNCHED_LINES);
     check(seq.down && seq.flee && seq.dFlee > (seq.d0 ?? 9) + 2, `punched person goes down then runs off (${seq.kinds.join(' -> ')}; ${seq.d0?.toFixed(1)} m -> ${seq.dFlee.toFixed(1)} m from the player)`);
-    check(!!seq.pop && lines.includes(seq.line) && seq.heat >= 0.25, `hit pop "${seq.pop}", he shouts "${seq.line}", police heat rose to ${seq.heat.toFixed(2)}`);
+    check(!!seq.pop && lines.includes(seq.line) && seq.heat >= 0.25, `hit pop "${seq.pop}", he shouts "${seq.line}", police heat rose to ${seq.heat.toFixed(2)} (a havaldar saw it)`);
     // greeting: stand still in front of a calm person for a second
     const gr = await page.evaluate(async (sp) => {
       const L = window.__latur, fx = -Math.sin(sp.h), fz = -Math.cos(sp.h), rx = Math.cos(sp.h), rz = -Math.sin(sp.h);
@@ -568,7 +570,10 @@ try {
     check(gr.ok && gr.faced, `standing still in front of someone: he turns round and says "${gr.text}"`);
     // in a vehicle the same key is the horn again, and the touch button says so
     const drv = await page.evaluate(async () => {
-      const L = window.__latur, v = L.vehicles[0]; L.walker.place(v.phys.x + 1.5, v.phys.z, 0); L.input.onDoor();
+      const L = window.__latur, v = L.vehicles[0];
+      // the havaldar who saw the punch may have caught us meanwhile (a challan blocks the door): clear the police first
+      const P = L.police; P.setHeat(0); P.sus = 0; P.state = 'idle'; P.slowT = 0; P.caughtT = 0; P.setPatrols(0); for (const u of P.units) u.active = false;
+      L.walker.place(v.phys.x + 1.5, v.phys.z, 0); L.input.onDoor();
       const btn = document.querySelector('[data-ctl=horn]'); // the label follows the mode on the next frame
       for (const t0 = performance.now(); btn.textContent !== 'horn' && performance.now() - t0 < 30000;) await new Promise((r) => setTimeout(r, 100));
       const n0 = L.punchCount, h0 = L.hornCount; L.input.onHorn(); await new Promise((r) => setTimeout(r, 300));
@@ -818,19 +823,19 @@ try {
     const P = await openPage(vp);
     const lay = await P.page.evaluate(() => {
       const r = (s) => { const e = document.querySelector(s); if (!e || e.hidden || e.offsetParent === null && getComputedStyle(e).position !== 'fixed') return null; const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; };
-      return { touchShown: !document.getElementById('touch').hidden, gas: r('[data-ctl=gas]'), left: r('[data-ctl=left]'), right: r('[data-ctl=right]'), brake: r('[data-ctl=brake]'), reset: r('[data-ctl=reset]'), horn: r('[data-ctl=horn]'), door: r('[data-ctl=door]'), qchip: r('#quality-chip'), mchip: r('#mute-chip'), heat: r('#heat'),
+      return { touchShown: !document.getElementById('touch').hidden, gas: r('[data-ctl=gas]'), left: r('[data-ctl=left]'), right: r('[data-ctl=right]'), brake: r('[data-ctl=brake]'), reset: r('[data-ctl=reset]'), horn: r('[data-ctl=horn]'), door: r('[data-ctl=door]'), menuchip: r('#menu-chip'), heat: r('#heat'),
         mm: r('.minimap-wrap'), attr: r('.attribution'), speedo: r('#speedo'), place: r('#place'), title: r('.title-card'), rchip: r('#radio-chip'), wallet: r('#wallet'), intro: r('#intro') };
     });
     check(lay.touchShown, 'touch controls shown on touch device');
     const ov = (a, b) => a && b && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-    const btns = ['gas', 'left', 'right', 'brake', 'reset', 'horn', 'door', 'qchip', 'mchip', 'heat'];
+    const btns = ['gas', 'left', 'right', 'brake', 'reset', 'horn', 'door', 'menuchip', 'rchip', 'heat']; // quality / sound sit in the menu on phones
     const hits = [];
     for (const k of btns) for (const o of ['mm', 'attr', 'speedo', 'place', 'title']) if (ov(lay[k], lay[o])) hits.push(`${k}/${o}`);
     for (let i = 0; i < btns.length; i++) for (let j = i + 1; j < btns.length; j++) if (ov(lay[btns[i]], lay[btns[j]])) hits.push(`${btns[i]}/${btns[j]}`);
     check(hits.length === 0, `touch buttons do not cover minimap, attribution, speed or labels${hits.length ? ': ' + hits.join(', ') : ''}`);
     // fares HUD: wallet chip and intro card (on load), and the trip card while carrying a passenger
     {
-      const others = ['gas', 'left', 'right', 'brake', 'reset', 'horn', 'door', 'qchip', 'mchip', 'rchip', 'heat', 'mm', 'attr', 'speedo', 'place', 'title'];
+      const others = ['gas', 'left', 'right', 'brake', 'reset', 'horn', 'door', 'menuchip', 'rchip', 'heat', 'mm', 'attr', 'speedo', 'place', 'title'];
       const fh = [];
       for (const k of ['wallet', 'intro']) for (const o of others) if (ov(lay[k], lay[o])) fh.push(`${k}/${o}`);
       const trip = await P.page.evaluate(async () => {

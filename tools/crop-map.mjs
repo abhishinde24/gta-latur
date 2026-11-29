@@ -63,8 +63,9 @@ const out = {
   crop: { centre: 'Ganj Golai', x: cx, z: cz, radius: R },
   bounds: { minX: r1(cx - R - pad), maxX: r1(cx + R + pad), minZ: r1(cz - R - pad), maxZ: r1(cz + R + pad) },
   roads, buildings, water: m.water.filter(centreIn), waterways, parks, rail, landmarks,
+  shops: (m.shops || []).filter(([x, z]) => inside(x, z)),
 };
 const json = JSON.stringify(out);
 writeFileSync(dst, json);
-console.log(`Cropped to ${R} m around Ganj Golai: ${roads.length} road pieces, ${buildings.length} buildings, ${parks.length} parks, ${landmarks.length} landmarks (${landmarks.map((l) => l.name).join(', ')})`);
+console.log(`Cropped to ${R} m around Ganj Golai: ${roads.length} road pieces, ${buildings.length} buildings, ${parks.length} parks, ${landmarks.length} landmarks, ${out.shops.length} named places (${landmarks.map((l) => l.name).join(', ')})`);
 console.log(`Wrote ${dst} (${(json.length / 1024).toFixed(0)} KB)`);
