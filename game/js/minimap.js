@@ -47,7 +47,7 @@ export class Minimap {
     this.canvas.style.width = this.canvas.style.height = cssSize + 'px';
   }
   // marks (fares): [{ x, z, kind: 'hail' | 'dest' }]; the destination stays pinned to the rim when out of range
-  draw(px, pz, heading, landmarks, marks = null) {
+  draw(px, pz, heading, landmarks, marks = null, shops = null) {
     const ctx = this.ctx, W = this.canvas.width, H = this.canvas.height;
     const scale = W / (this.range * 2); // canvas px per metre
     ctx.save();
@@ -57,6 +57,16 @@ export class Minimap {
     const srcW = (this.range * 2) / MPP;
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(this.off, this.X(px) - srcW / 2, this.Y(pz) - srcW / 2, srcW, srcW, 0, 0, W, H);
+    // real named places (OSM shops, banks, clinics...): small teal dots
+    if (shops) {
+      const lim = this.range * 0.95;
+      ctx.fillStyle = '#1f9e8f'; ctx.strokeStyle = '#fff'; ctx.lineWidth = W * 0.006;
+      for (const S of shops) {
+        const dx = S.x - px, dz = S.z - pz;
+        if (dx > lim || dx < -lim || dz > lim || dz < -lim) continue;
+        ctx.beginPath(); ctx.arc(W / 2 + dx * scale, H / 2 + dz * scale, W * 0.014, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+    }
     // landmarks
     for (const L of landmarks) {
       const sx = W / 2 + (L.x - px) * scale, sy = H / 2 + (L.z - pz) * scale;

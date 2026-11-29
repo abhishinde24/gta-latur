@@ -818,19 +818,19 @@ try {
     const P = await openPage(vp);
     const lay = await P.page.evaluate(() => {
       const r = (s) => { const e = document.querySelector(s); if (!e || e.hidden || e.offsetParent === null && getComputedStyle(e).position !== 'fixed') return null; const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; };
-      return { touchShown: !document.getElementById('touch').hidden, gas: r('[data-ctl=gas]'), left: r('[data-ctl=left]'), right: r('[data-ctl=right]'), brake: r('[data-ctl=brake]'), reset: r('[data-ctl=reset]'), horn: r('[data-ctl=horn]'), door: r('[data-ctl=door]'), qchip: r('#quality-chip'), mchip: r('#mute-chip'), heat: r('#heat'),
+      return { touchShown: !document.getElementById('touch').hidden, gas: r('[data-ctl=gas]'), left: r('[data-ctl=left]'), right: r('[data-ctl=right]'), brake: r('[data-ctl=brake]'), reset: r('[data-ctl=reset]'), horn: r('[data-ctl=horn]'), door: r('[data-ctl=door]'), menuchip: r('#menu-chip'), heat: r('#heat'),
         mm: r('.minimap-wrap'), attr: r('.attribution'), speedo: r('#speedo'), place: r('#place'), title: r('.title-card'), rchip: r('#radio-chip'), wallet: r('#wallet'), intro: r('#intro') };
     });
     check(lay.touchShown, 'touch controls shown on touch device');
     const ov = (a, b) => a && b && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-    const btns = ['gas', 'left', 'right', 'brake', 'reset', 'horn', 'door', 'qchip', 'mchip', 'heat'];
+    const btns = ['gas', 'left', 'right', 'brake', 'reset', 'horn', 'door', 'menuchip', 'rchip', 'heat']; // quality / sound sit in the menu on phones
     const hits = [];
     for (const k of btns) for (const o of ['mm', 'attr', 'speedo', 'place', 'title']) if (ov(lay[k], lay[o])) hits.push(`${k}/${o}`);
     for (let i = 0; i < btns.length; i++) for (let j = i + 1; j < btns.length; j++) if (ov(lay[btns[i]], lay[btns[j]])) hits.push(`${btns[i]}/${btns[j]}`);
     check(hits.length === 0, `touch buttons do not cover minimap, attribution, speed or labels${hits.length ? ': ' + hits.join(', ') : ''}`);
     // fares HUD: wallet chip and intro card (on load), and the trip card while carrying a passenger
     {
-      const others = ['gas', 'left', 'right', 'brake', 'reset', 'horn', 'door', 'qchip', 'mchip', 'rchip', 'heat', 'mm', 'attr', 'speedo', 'place', 'title'];
+      const others = ['gas', 'left', 'right', 'brake', 'reset', 'horn', 'door', 'menuchip', 'rchip', 'heat', 'mm', 'attr', 'speedo', 'place', 'title'];
       const fh = [];
       for (const k of ['wallet', 'intro']) for (const o of others) if (ov(lay[k], lay[o])) fh.push(`${k}/${o}`);
       const trip = await P.page.evaluate(async () => {

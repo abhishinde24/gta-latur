@@ -26,6 +26,8 @@ import { Radio } from './radio.js';
 import { buildStreetLife, radialTexture } from './streetlife.js';
 import { nightUniform, nightDecals, nightEmissive } from './world.js';
 import { FareLoop } from './fare-hud.js';
+import { Menu } from './menu.js';
+import { setLabel, setIcon } from './ui.js';
 
 const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug');
@@ -34,7 +36,25 @@ const PROF = params.has('prof') ? { t: 0, acc: {}, n: 0, start() { this.t = perf
 if (PROF) window.__prof = PROF;
 const loadFill = document.getElementById('load-fill');
 const loadMsg = document.getElementById('load-msg');
-const setLoad = (f, msg) => { loadFill.style.width = `${Math.round(f * 100)}%`; if (msg) loadMsg.textContent = msg; };
+const loadPct = document.getElementById('load-pct'), loadAuto = document.getElementById('load-auto');
+const setLoad = (f, msg) => {
+  loadFill.style.width = `${Math.round(f * 100)}%`; loadPct.textContent = `${Math.round(f * 100)}%`;
+  loadAuto.style.setProperty('--p', f.toFixed(3));
+  if (msg) loadMsg.textContent = msg;
+};
+// rotating tips under the loading bar (Marathi first, English after)
+const LOAD_TIPS = [
+  'हात दाखवणाऱ्या प्रवाशाजवळ थांबा · stop by a waving passenger to start a fare',
+  'हवालदार दिसला की हळू चला · slow down when a havaldar is watching',
+  'गोलाईभोवती खरी दुकानं आहेत · the shops around the Golai have their real names',
+  'Esc दाबा: सेटिंग्ज आणि नियंत्रणं · press Esc for settings and controls',
+  'H: हॉर्न वाजवा, वाट मोकळी करा · H sounds the horn and clears the way',
+];
+const loadTip = document.getElementById('load-tip');
+let tipI = Math.floor(Math.random() * LOAD_TIPS.length);
+const showTip = () => { loadTip.textContent = LOAD_TIPS[tipI++ % LOAD_TIPS.length]; };
+showTip();
+const tipTimer = setInterval(showTip, 3200);
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 
 async function start() {
@@ -195,15 +215,22 @@ async function start() {
     if (g && greetT >= 1 && !bubble) { peds.greet(g, walker.x, walker.z); say(g, GREET_LINES[(g.i + Math.floor(peds.time)) % GREET_LINES.length], 2.2); greetFor = null; greetT = 0; }
   }
   const qChip = document.getElementById('quality-chip'), mChip = document.getElementById('mute-chip');
-  qChip.textContent = 'Quality: ' + settings.label;
+  setLabel(qChip, 'Quality: ' + settings.label);
   qChip.addEventListener('click', () => settings.cycle());
-  mChip.textContent = sound.muted ? 'Sound off' : 'Sound on';
-  mChip.addEventListener('click', () => { sound.setMuted(!sound.muted); mChip.textContent = sound.muted ? 'Sound off' : 'Sound on'; });
+  const syncMute = () => { setLabel(mChip, sound.muted ? 'Sound off' : 'Sound on'); setIcon(mChip, sound.muted ? 'i-mute' : 'i-sound'); };
+  syncMute();
+  mChip.addEventListener('click', () => { sound.setMuted(!sound.muted); syncMute(); });
   // Radio: nothing loads from YouTube until this chip is tapped
   const radio = new Radio({ onPlayingChange: (on) => { sound.duck = on ? 0.4 : 1; } });
   const rChip = document.getElementById('radio-chip');
   rChip.addEventListener('click', () => { radio.toggle(); rChip.blur(); }); // blur: Space must not re-toggle it
   radio.startDefault(); // radio on by default: panel stays hidden, Latur FM plays on the first gesture
+  // menu / settings sheet: pauses the game while open
+  let paused = false;
+  const menu = new Menu({ settings, sound, env,
+    onPause: (p) => { paused = p; sound.setPaused(p); },
+    onRadio: () => { if (document.getElementById('radio').hidden) radio.toggle(); },
+    onSound: syncMute });
   const FOOT_CAM = { back: 3.6, height: 1.9, ahead: 2.0, lookY: 1.5, foot: true };
   const VEH_CAM = { bike: { back: 4.6, height: 2.3, ahead: 3, lookY: 1.1 }, car: { back: 6.8, height: 3.0, ahead: 4, lookY: 1.2 },
     tractor: { back: 7.2, height: 3.5, ahead: 3.5, lookY: 1.6 }, bus: { back: 13.5, height: 5.8, ahead: 5, lookY: 2.3 } };
@@ -322,7 +349,7 @@ async function start() {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, s.pixelRatio));
     world.setViewDistance(s.drawDistance); world.setDetail(DETAIL[s.level]); env.setDrawDistance(s.drawDistance); env.setShadows(s.shadow);
     traffic.setDensity(trafficTarget(), Math.max(300, s.drawDistance * 0.75)); peds.setDensity(pedTarget());
-    qChip.textContent = 'Quality: ' + s.label;
+    setLabel(qChip, 'Quality: ' + s.label);
   });
 
   function resize() {
@@ -350,6 +377,7 @@ async function start() {
   function frame(now, synthetic = false) {
     if (!synthetic) requestAnimationFrame(frame); // schedule first: an error in one frame must not stop the game (it is still reported)
     if (manual && !synthetic) return;
+    if (paused && !synthetic) { last = now; return; } // menu open: the world stands still
     if (PROF) PROF.start();
     let dt = Math.min(0.1, (now - last) / 1000); // clamp long frames
     last = now;
@@ -372,7 +400,7 @@ async function start() {
     const parked = { throttle: 0, brake: 1, steer: 0, handbrake: true };
     // a teleport (place(), back to road), another vehicle or getting in / out: no blend from the old spot
     const rkey = `${vehicles.indexOf(veh)}|${phys.placed}|${mode}|${walker.placed}`;
-    if (rkey !== RP.key) { RP.key = rkey; snapV(phys, RP.pv); snapW(walker, RP.pw); }
+    if (rkey !== RP.key) { RP.key = rkey; snapV(phys, RP.pv); snapW(walker, RP.pw); hud.setVehicle(driving ? veh.type : 'foot', phys.T.maxSpeed); }
     while (acc >= STEP && n < 24) {
       snapV(phys, RP.pv); if (!driving) snapW(walker, RP.pw);
       phys.step(STEP, driving ? inp : parked);
@@ -480,7 +508,7 @@ async function start() {
   if (topDown) cam.setTop(0, 0, 600);
   requestAnimationFrame(frame);
 
-  setLoad(1, 'Ready');
+  setLoad(1, 'Ready'); clearInterval(tipTimer);
   const loading = document.getElementById('loading');
   loading.classList.add('gone');
   setTimeout(() => loading.remove(), 800);
@@ -488,7 +516,7 @@ async function start() {
   if (DEBUG) {
     // Test hooks for tools/verify.mjs (only with ?debug).
     window.__latur = {
-      map, layout, world, renderer, scene, cam, THREE, input,
+      map, layout, world, renderer, scene, cam, THREE, input, menu, hud, get paused() { return paused; },
       get phys() { return phys; }, get veh() { return veh; }, player: person, radio, vehicles, police, takes, get bubble() { return bubble; },
       get challanShown() { return !challanEl.hidden; },
       // put a stopped traffic vehicle of a given type on the road next to (x, z)
@@ -608,5 +636,10 @@ async function start() {
 start().catch((err) => {
   console.error(err);
   loadMsg.textContent = 'Could not start: ' + (err && err.message ? err.message : String(err));
-  loadMsg.classList.add('error');
+  loadMsg.classList.add('error'); clearInterval(tipTimer);
+  // offer a lighter retry unless we are already on Low
+  if (params.get('quality') !== 'low') {
+    const retry = document.getElementById('load-retry'); retry.hidden = false;
+    retry.addEventListener('click', () => { const q = new URLSearchParams(location.search); q.set('quality', 'low'); location.search = q.toString(); });
+  }
 });
