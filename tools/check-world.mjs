@@ -169,7 +169,7 @@ if (file === 'golai.json') {
   void HANDLING;
   // police: heat -> units spawn on roads, chase a stopped player and write a challan; heat resets
   const g = buildRoadGraph(map);
-  const pol = new PoliceSim(g, lay.colliders);
+  const pol = new PoliceSim(g, lay.colliders, { patrols: 0 });
   const ps = new PedSim(g, lay.colliders, map, buildHotspots(lay), { max: 40, target: 40 });
   const pl = { x: s.x, z: s.z, h: s.heading, speed: 0, circles: [{ x: s.x, z: s.z, r: 0.75 }] };
   let fine = 0; pol.onCaught = (f) => { fine = f; };
@@ -187,19 +187,48 @@ if (file === 'golai.json') {
   check(fine > 0 && pol.heat === 0 && pol.challans === 1, `police catch a stopped player: challan ₹${fine}, heat back to ${pol.heat}`);
   check(minClear >= -0.001, `police never overlap pedestrians (min clearance ${minClear.toFixed(2)} m)`);
   // escape: heat, then out of sight far away for long enough
-  const pol2 = new PoliceSim(g, lay.colliders); pol2.addHeat(1.0, 'test');
+  const pol2 = new PoliceSim(g, lay.colliders, { patrols: 0 }); pol2.addHeat(1.0, 'test');
   for (let i = 0; i < 30 * 4; i++) pol2.update(1 / 30, pl, []); // they come
   const far = { x: s.x + 520, z: s.z + 300, h: 0, speed: 10, circles: [] };
   let esc = false; pol2.onEscape = () => { esc = true; };
   for (let i = 0; i < 30 * 30 && !esc; i++) pol2.update(1 / 30, far, []);
   check(esc && pol2.heat === 0, `escaping out of sight resets the heat (${esc ? 'escaped' : 'not escaped'}, heat ${pol2.heat.toFixed(2)})`);
   // heat rises on offences, decays when calm
-  const h = new PoliceSim(g, lay.colliders); h.addHeat(0.25, 'bumped a vehicle'); const h1 = h.heat;
+  const h = new PoliceSim(g, lay.colliders, { patrols: 0 }); h.addHeat(0.25, 'bumped a vehicle'); const h1 = h.heat;
   for (let i = 0; i < 60; i++) h.addHeat(0.15 / 30, 'driving on the wrong side');
   const h2 = h.heat;
   h.spawnT = 1e9; // nobody comes: calm driving out of sight
   for (let i = 0; i < 30 * 20; i++) h.update(1 / 30, { ...far, speed: 8 }, []);
   check(h1 > 0 && h2 > h1 && h.heat < h2, `heat rises on a bump (${h1.toFixed(2)}) and wrong-side driving (${h2.toFixed(2)}), decays when calm (${h.heat.toFixed(2)})`);
+  // witnesses: an offence only counts when a havaldar sees it
+  const offend = (P, x, z, secs = 3) => { const me = { x, z, h: 0, speed: 8, circles: [] }; for (let i = 0; i < 30 * secs; i++) { P.report('driving on the wrong side', 0.15 / 30, x, z); P.update(1 / 30, me, []); } };
+  const faceTo = (ux, uz, x, z) => Math.atan2(-(x - ux), -(z - uz)); // yaw of a unit at (ux, uz) looking at (x, z)
+  { const P = new PoliceSim(g, lay.colliders, { patrols: 0 }); offend(P, s.x, s.z);
+    check(P.heat === 0 && P.sus === 0, `wrong-side driving with no havaldar around: no heat (${P.heat}), no suspicion`); }
+  const fx = -Math.sin(s.heading), fz = -Math.cos(s.heading), ux = s.x + fx * 15, uz = s.z + fz * 15; // 15 m up the clear spawn street
+  { const P = new PoliceSim(g, lay.colliders, { patrols: 0 }); const u = P.placeUnit(ux, uz, faceTo(ux, uz, s.x, s.z));
+    const seen = P.sees(u, s.x, s.z); offend(P, s.x, s.z);
+    check(seen && P.heat > 0 && u.mode === 'chase', `a havaldar 15 m away looking at you sees it: suspicion, then heat ${P.heat.toFixed(2)} and he gives chase`); }
+  { const P = new PoliceSim(g, lay.colliders, { patrols: 0 }); const u = P.placeUnit(ux, uz, faceTo(ux, uz, s.x, s.z) + Math.PI); offend(P, s.x, s.z);
+    check(P.heat === 0 && u.mode === 'patrol', `the same havaldar facing away sees nothing (heat ${P.heat})`); }
+  { // a wall in between blocks the view
+    let pair = null;
+    for (let k = 0; k < 4000 && !pair; k++) {
+      const a = (k * 2.39996) % (Math.PI * 2), r = 20 + (k % 40) * 5;
+      const bx = s.x + Math.cos(a) * r, bz = s.z + Math.sin(a) * r, cx = bx + Math.cos(a + 1) * 22, cz = bz + Math.sin(a + 1) * 22;
+      if (lay.colliders.blocked(bx, bz, 0.6) || lay.colliders.blocked(cx, cz, 0.6)) continue;
+      const P = new PoliceSim(g, lay.colliders, { patrols: 0 });
+      if (!P.los(cx, cz, bx, bz)) pair = { bx, bz, cx, cz };
+    }
+    const P = new PoliceSim(g, lay.colliders, { patrols: 0 }); const u = pair && P.placeUnit(pair.cx, pair.cz, faceTo(pair.cx, pair.cz, pair.bx, pair.bz));
+    if (pair) offend(P, pair.bx, pair.bz);
+    check(pair && P.heat === 0 && u.mode === 'patrol', `a building between you and the havaldar blocks his view (heat ${pair ? P.heat : 'n/a'})`); }
+  { // patrols are always around, on the roads, before any offence
+    const P = new PoliceSim(g, lay.colliders, { patrols: 4 }); const me = { x: s.x, z: s.z, h: 0, speed: 0, circles: [] };
+    for (let i = 0; i < 30 * 12; i++) P.update(1 / 30, me, []);
+    const pats = P.units.filter((u) => u.active && u.mode === 'patrol');
+    const onRoads = pats.every((u) => { const r = map.roadGrid.nearest(u.x, u.z, 30); return r && r.dist <= r.hw + 1.5; });
+    check(pats.length === 4 && onRoads && P.heat === 0, `patrol havaldars ride around (${pats.length} of 4, on roads: ${onRoads}) with no heat`); }
 }
 
 // 6b. Punch (slapstick, pure sims): a person in front of the player on foot is knocked back

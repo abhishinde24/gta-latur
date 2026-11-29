@@ -152,6 +152,12 @@ body.touch .hint { display: none; }
 .cap.full svg { fill: #c9a25a; } .cap.full svg .badge { fill: #fff3c4; }
 .cap.half svg { fill: #8c7a52; }
 .heat-label { color: var(--cream); font-size: var(--fs-s); font-weight: 700; }
+.heat-sus { position: absolute; left: 10px; right: 10px; bottom: 1px; height: 3px; border-radius: 2px; background: rgba(255,255,255,.12); overflow: hidden; }
+.heat-sus-fill { height: 100%; width: 0; background: linear-gradient(90deg, #ffd23f, var(--danger)); transition: width .15s; }
+/* "!" over the havaldar who is watching you offend (fills up, then turns red when he gives chase) */
+.police-alert { position: absolute; transform: translate(-50%, -100%); width: 28px; height: 28px; border-radius: 50%; background: #ffd23f; color: var(--ink);
+  border: 3px solid var(--ink); font-family: var(--font-display); font-weight: 800; font-size: 20px; line-height: 22px; text-align: center; pointer-events: none; }
+.police-alert.full { background: var(--danger); color: #fff; animation: heatpulse .5s ease-out; }
 
 /* ---- centre cards and bubbles ---- */
 .prompt { position: absolute; left: 50%; top: 42%; transform: translateX(-50%); background: var(--surface); color: var(--cream); padding: 6px 14px; border-radius: 16px; font-size: var(--fs-m); }
@@ -304,7 +310,7 @@ body.photo #hud, body.photo #touch, body.photo .attribution { display: none !imp
   .chip.desk { display: none; } /* quality and sound live in the menu on phones */
   .chips { max-width: none; flex-wrap: nowrap; }
   .chip { min-height: 36px; }
-  .heat { position: static; transform: none; margin-top: 2px; }
+  .heat { position: relative; top: auto; left: auto; transform: none; margin-top: 2px; }
   .heat.pulse { animation: none; }
   .steer { width: 66px; height: 66px; }
   .gas { width: 72px; height: 94px; } .brake { width: 62px; height: 62px; }

@@ -201,8 +201,8 @@ async function start() {
     popEl.textContent = pop.text;
     say(p, PUNCHED_LINES[(punchCount + p.i) % PUNCHED_LINES.length], 2.4);
     peds.scare(p.x, p.z, 8, p);
-    const witnesses = peds.peds.some((q) => q.active && q !== p && Math.hypot(q.x - walker.x, q.z - walker.z) < 25);
-    police.addHeat(witnesses ? 0.5 : 0.25, 'punched someone');
+    // only a havaldar who sees it counts (no warning for a punch)
+    const witnesses = !!police.report('punched someone', 0.5, walker.x, walker.z, { instant: true });
     const L = punchLog[punchLog.length - 1]; if (L) { L.landed = true; L.witnesses = witnesses; }
   }
   // per frame, on foot
@@ -293,14 +293,14 @@ async function start() {
       const dx = a.x + rx * (a.T.half + 0.9), dz = a.z + rz * (a.T.half + 0.9);
       const ped = peds.spawnDriver(layout.colliders.blocked(dx, dz, 0.4) ? a.x - rx * (a.T.half + 0.9) : dx, layout.colliders.blocked(dx, dz, 0.4) ? a.z - rz * (a.T.half + 0.9) : dz, a.yaw);
       bubble = { ped, t: 3.2, text: LINES[Math.floor(Math.random() * LINES.length)] };
-      if (peds.peds.some((p) => p.active && p !== ped && Math.hypot(p.x - W.x, p.z - W.z) < 25)) police.addHeat(0.4, 'took a vehicle in front of people');
+      police.report('took a vehicle', 0.4, W.x, W.z, { instant: true });
       takes.push(a.type); enter(v);
     } else {
       const { b, i, type } = best; b.taken = true;
       if (b.cid !== undefined) layout.colliders.disable(b.cid);
       street.hideParked(type, i);
       const v = makeVehicle(type === 'bike' ? 'bike' : 'auto', b.x, b.z, b.yaw, b.tint || 0);
-      if (peds.peds.some((p) => p.active && Math.hypot(p.x - W.x, p.z - W.z) < 25)) police.addHeat(0.25, 'took a parked vehicle in front of people');
+      police.report('took a parked vehicle', 0.25, W.x, W.z, { instant: true });
       takes.push('parked-' + type); enter(v);
     }
     return true;
@@ -308,8 +308,11 @@ async function start() {
   const takes = [];
 
   // ---- traffic police
-  const police = new PoliceSim(graph, layout.colliders);
+  const PATROLS = { low: 3, medium: 4, high: 5 };
+  const police = new PoliceSim(graph, layout.colliders, { patrols: PATROLS[settings.level] });
+  settings.onChange((st) => police.setPatrols(PATROLS[st.level]));
   const heatEl = document.getElementById('heat'), capEls = [...heatEl.querySelectorAll('.cap')];
+  const susEl = document.getElementById('heat-sus'), alertEl = document.getElementById('police-alert');
   const challanEl = document.getElementById('challan');
   let challanT = 0, lastHeatQ = 0, wrongT = 0, hootT = 0;
   const CHALLAN_LINES = ['हवालदार: नियम पाळा, भाऊ!', 'हवालदार: हळू चालवा!', 'हवालदार: पुन्हा नको हं!'];
@@ -419,7 +422,7 @@ async function start() {
     const caught = police.state === 'caught';
     // bumps are counted per vehicle (each has its own phys.hits): new ones since the last frame, while driving
     const hitsNow = phys.hits || 0, newHits = driving ? Math.max(0, hitsNow - (phys.hitsSeen || 0)) : 0;
-    if (driving && !caught && hitsNow > (phys.hitsSeen || 0)) police.addHeat(0.25, 'bumped a vehicle');
+    if (driving && !caught && hitsNow > (phys.hitsSeen || 0)) police.report('bumped a vehicle', 0.25, phys.x, phys.z);
     phys.hitsSeen = hitsNow;
     if (driving && !caught) {
       const sp = Math.abs(phys.forwardSpeed);
@@ -431,14 +434,16 @@ async function start() {
         const fx = -Math.sin(phys.h), fz = -Math.cos(phys.h), sg = Math.sign(fx * sdx + fz * sdz) || 1;
         const tdx = sdx / sl * sg, tdz = sdz / sl * sg; // travel direction along the road
         const ox = phys.x - r.x, oz = phys.z - r.z, rightOff = ox * -tdz + oz * tdx; // right(d) = (-dz, dx)
-        if (rightOff > 1.0) { wrongT += dt; if (wrongT > 1) police.addHeat(0.15 * dt, 'driving on the wrong side'); } else wrongT = 0;
+        if (rightOff > 1.0) { wrongT += dt; if (wrongT > 1) police.report('driving on the wrong side', 0.15 * dt, phys.x, phys.z); } else wrongT = 0;
       } else wrongT = 0;
-      if (dG < 120 && sp > 13) police.addHeat(0.2 * dt, 'speeding near the Golai');
-      if ((!r || !r.onRoad) && sp > 2 && dG < 300) police.addHeat(0.15 * dt, 'driving on the footpath');
+      // rash driving: only when a havaldar close by sees it (no fixed speed zones)
+      if (sp > 12.5) police.report('rash driving', 0.2 * dt, phys.x, phys.z, { maxD: 25 });
+      if ((!r || !r.onRoad) && sp > 2 && dG < 300) police.report('driving on the footpath', 0.15 * dt, phys.x, phys.z);
     }
     footUpdate(dt);
     const hl = driving ? 'horn' : 'punch'; if (hornBtn && hornBtn.textContent !== hl) { hornBtn.textContent = hl; hornBtn.setAttribute('aria-label', driving ? 'Horn' : 'Punch'); }
     const pPolice = { x: player.x, z: player.z, h: player.h, speed: Math.abs(player.forwardSpeed), circles: autoCircles };
+    police.night = nightUniform.value;
     police.update(dt, pPolice, peds.peds);
     if (PROF) PROF.mark('police');
     if (police.units.some((u) => u.active && u.type === 'jeep' && u.mode === 'chase')) { hootT -= dt; if (hootT <= 0) { hootT = 2.5; sound.hooter(); } }
@@ -455,7 +460,15 @@ async function start() {
     // HUD: heat meter, speech bubble, challan card
     const hq = Math.round(police.heat * 2);
     capEls.forEach((el, i) => { el.classList.toggle('full', police.heat >= i + 1); el.classList.toggle('half', police.heat > i + 0.25 && police.heat < i + 1); });
-    heatEl.classList.toggle('on', police.heat > 0.01);
+    heatEl.classList.toggle('on', police.heat > 0.01 || police.sus > 0.01);
+    heatEl.classList.toggle('seen', police.watched);
+    susEl.style.width = `${Math.round(police.sus * 100)}%`;
+    { // "!" over the havaldar who just spotted you
+      const u = police.units.find((q) => q.active && q.alertT > 0) || (police.sus > 0.05 && police.susBy && police.susBy.active ? police.susBy : null);
+      const v = u ? new THREE.Vector3(u.x, 2.6, u.z).project(cam.cam) : null;
+      if (!v || v.z > 1 || topDown) alertEl.hidden = true;
+      else { alertEl.hidden = false; alertEl.classList.toggle('full', u.alertT > 0); alertEl.style.left = ((v.x + 1) / 2 * innerWidth) + 'px'; alertEl.style.top = ((1 - v.y) / 2 * innerHeight) + 'px'; }
+    }
     if (hq > lastHeatQ) { heatEl.classList.remove('pulse'); void heatEl.offsetWidth; heatEl.classList.add('pulse'); }
     lastHeatQ = hq;
     if (challanT > 0) { challanT -= dt; if (challanT <= 0) challanEl.hidden = true; }
