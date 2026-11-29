@@ -570,7 +570,10 @@ try {
     check(gr.ok && gr.faced, `standing still in front of someone: he turns round and says "${gr.text}"`);
     // in a vehicle the same key is the horn again, and the touch button says so
     const drv = await page.evaluate(async () => {
-      const L = window.__latur, v = L.vehicles[0]; L.walker.place(v.phys.x + 1.5, v.phys.z, 0); L.input.onDoor();
+      const L = window.__latur, v = L.vehicles[0];
+      // the havaldar who saw the punch may have caught us meanwhile (a challan blocks the door): clear the police first
+      const P = L.police; P.setHeat(0); P.sus = 0; P.state = 'idle'; P.slowT = 0; P.caughtT = 0; P.setPatrols(0); for (const u of P.units) u.active = false;
+      L.walker.place(v.phys.x + 1.5, v.phys.z, 0); L.input.onDoor();
       const btn = document.querySelector('[data-ctl=horn]'); // the label follows the mode on the next frame
       for (const t0 = performance.now(); btn.textContent !== 'horn' && performance.now() - t0 < 30000;) await new Promise((r) => setTimeout(r, 100));
       const n0 = L.punchCount, h0 = L.hornCount; L.input.onHorn(); await new Promise((r) => setTimeout(r, 300));
