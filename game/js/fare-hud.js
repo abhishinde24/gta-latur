@@ -130,7 +130,8 @@ export class FareLoop {
     if (!this.pax) return null;
     const ph = w.phys, look = this.pax.look; this._unseat();
     const fx = -Math.sin(ph.h), fz = -Math.cos(ph.h), lx = -Math.cos(ph.h), lz = Math.sin(ph.h);
-    const circles = (w.circles || []).concat(w.walker ? [{ x: w.walker.x, z: w.walker.z, r: 0.45 }] : []);
+    const base = typeof w.circles === 'function' ? w.circles() : (w.circles || []);
+    const circles = base.concat(w.walker ? [{ x: w.walker.x, z: w.walker.z, r: 0.45 }] : []);
     const clear = (x, z) => !this.layout.colliders.blocked(x, z, 0.4) && circles.every((c) => Math.hypot(x - c.x, z - c.z) > c.r + 0.4);
     for (const [a, b] of [[1.55, -1.0], [-1.55, -1.0], [0, -2.7], [1.6, 0.6], [-1.6, 0.6], [2.4, -1.0], [-2.4, -1.0]]) { // [left, forward] in metres
       const x = ph.x + lx * a + fx * b, z = ph.z + lz * a + fz * b;

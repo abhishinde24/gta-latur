@@ -304,7 +304,9 @@ async function start() {
     say: (anchor, text, t) => say(anchor, text, t), prompt: (text, t) => { if (text) showPrompt(text, t); else promptT = 0; },
     pop: (x, z, text, dur) => { pop = { x, z, t: dur, dur, text }; popEl.textContent = text; } });
   // what the fares loop needs to put a passenger down safely: the vehicle, the walker, every vehicle circle
-  const fareCtx = () => { const c = []; for (const v of vehicles) v.phys.circles(c); return { phys, walker: mode === 'drive' ? null : walker, circles: traffic.obstaclesNear(phys.x, phys.z, 20, c).concat(police.obstacles([])) }; };
+  // circles are only needed when a passenger actually gets out, so build them lazily (no per-frame alloc)
+  const fareCircles = () => { const c = []; for (const v of vehicles) v.phys.circles(c); return traffic.obstaclesNear(phys.x, phys.z, 20, c).concat(police.obstacles([])); };
+  const fareCtx = () => ({ phys, walker: mode === 'drive' ? null : walker, circles: fareCircles });
   police.onEscape = () => showPrompt('They gave up. Phew!', 2.5);
 
   let topDown = params.get('view') === 'top';
@@ -345,6 +347,14 @@ async function start() {
   const snapW = (w, o) => { o.x = w.x; o.z = w.z; o.h = w.h; o.phase = w.phase; o.speed = w.speed; o.forwardSpeed = w.forwardSpeed; return o; };
   const blend = (a, b, t, o) => { for (const k in b) o[k] = k === 'h' ? a.h + Math.atan2(Math.sin(b.h - a.h), Math.cos(b.h - a.h)) * t : a[k] + (b[k] - a[k]) * t; return o; };
   const RP = { pv: {}, cv: {}, v: {}, pw: {}, cw: {}, w: {}, key: '' };
+  // reused each frame so the hot loop allocates no arrays/vectors (less GC jank)
+  const _proj = new THREE.Vector3();
+  const autoCircles = [];
+  const pInfoFoot = [];
+  const walkCircle = { x: 0, z: 0, r: 0.4 };
+  const sepList = [];
+  const parked = { throttle: 0, brake: 1, steer: 0, handbrake: true };
+  const golaiLM = layout.landmarks.find((l) => l.kind === 'golai');
   let frames = 0, fpsT = 0, fps = 0;
   let manual = null; // ?debug: frames driven by a test with synthetic timestamps (__latur.tick)
   function frame(now, synthetic = false) {
@@ -358,18 +368,18 @@ async function start() {
     const driving = mode === 'drive';
     const player = driving ? phys : walker;
     // traffic and people move once per frame
-    const autoCircles = [];
+    autoCircles.length = 0;
     for (const v of vehicles) v.phys.circles(autoCircles);
-    const pInfo = { x: player.x, z: player.z, h: player.h, speed: player.forwardSpeed, driving,
-      circles: driving ? autoCircles : autoCircles.concat([{ x: walker.x, z: walker.z, r: 0.4 }]) };
+    let pInfoCircles = autoCircles;
+    if (!driving) { walkCircle.x = walker.x; walkCircle.z = walker.z; pInfoFoot.length = 0; for (const c of autoCircles) pInfoFoot.push(c); pInfoFoot.push(walkCircle); pInfoCircles = pInfoFoot; }
+    const pInfo = { x: player.x, z: player.z, h: player.h, speed: player.forwardSpeed, driving, circles: pInfoCircles };
     traffic.update(dt, pInfo, peds.peds);
     if (PROF) PROF.mark('traffic');
     peds.update(dt, pInfo);
     if (PROF) PROF.mark('peds');
-    phys.dynamic = traffic.obstaclesNear(phys.x, phys.z, 14, []).concat(peds.obstaclesNear(phys.x, phys.z, 6, []));
-    if (!driving) walker.dynamic = traffic.obstaclesNear(walker.x, walker.z, 10, []).concat(autoCircles);
+    { const dyn = phys.dynamic; dyn.length = 0; traffic.obstaclesNear(phys.x, phys.z, 14, dyn); peds.obstaclesNear(phys.x, phys.z, 6, dyn); }
+    if (!driving) { const wd = walker.dynamic; wd.length = 0; traffic.obstaclesNear(walker.x, walker.z, 10, wd); for (const c of autoCircles) wd.push(c); }
     let n = 0;
-    const parked = { throttle: 0, brake: 1, steer: 0, handbrake: true };
     // a teleport (place(), back to road), another vehicle or getting in / out: no blend from the old spot
     const rkey = `${vehicles.indexOf(veh)}|${phys.placed}|${mode}|${walker.placed}`;
     if (rkey !== RP.key) { RP.key = rkey; snapV(phys, RP.pv); snapW(walker, RP.pw); }
@@ -396,8 +406,7 @@ async function start() {
     if (driving && !caught) {
       const sp = Math.abs(phys.forwardSpeed);
       const r = roadAt(map, phys.x, phys.z, 25);
-      const gl = layout.landmarks.find((l) => l.kind === 'golai');
-      const dG = gl ? Math.hypot(phys.x - gl.x, phys.z - gl.z) : 1e9;
+      const dG = golaiLM ? Math.hypot(phys.x - golaiLM.x, phys.z - golaiLM.z) : 1e9;
       if (r && r.onRoad && !r.road.oneway && sp > 3) {
         const g = map.roadGrid, sdx = g.bx[r.seg] - g.ax[r.seg], sdz = g.bz[r.seg] - g.az[r.seg], sl = Math.hypot(sdx, sdz) || 1;
         const fx = -Math.sin(phys.h), fz = -Math.cos(phys.h), sg = Math.sign(fx * sdx + fz * sdz) || 1;
@@ -419,7 +428,11 @@ async function start() {
     { const fc = fareCtx(); fc.driving = driving; fc.veh = veh; fc.caught = police.state === 'caught'; fc.hits = newHits; fares.update(dt, fc); }
     if (PROF) PROF.mark('fares');
     // final guarantee: nobody is ever inside a vehicle (yours, traffic, police)
-    peds.separate(autoCircles.concat(traffic.obstaclesNear(player.x, player.z, 260, []), police.obstacles([])));
+    sepList.length = 0;
+    for (const c of autoCircles) sepList.push(c);
+    traffic.obstaclesNear(player.x, player.z, 260, sepList);
+    police.obstacles(sepList);
+    peds.separate(sepList);
     if (PROF) PROF.mark('separate');
     auto.update(dt, poseV);
     person.update(dt, { seated: driving, w: poseW, v: poseV, veh }); // reads the render poses only
@@ -433,13 +446,13 @@ async function start() {
     if (challanT > 0) { challanT -= dt; if (challanT <= 0) challanEl.hidden = true; }
     if (bubble) {
       bubble.t -= dt;
-      const v = new THREE.Vector3(bubble.ped.x, 2.3, bubble.ped.z).project(cam.cam);
+      const v = _proj.set(bubble.ped.x, 2.3, bubble.ped.z).project(cam.cam);
       if (bubble.t <= 0 || v.z > 1) { bubbleEl.hidden = true; if (bubble.t <= 0) bubble = null; }
       else { bubbleEl.textContent = bubble.text; bubbleEl.hidden = false; bubbleEl.style.left = ((v.x + 1) / 2 * innerWidth) + 'px'; bubbleEl.style.top = ((1 - v.y) / 2 * innerHeight) + 'px'; }
     }
     if (pop) {
       pop.t -= dt;
-      const v = new THREE.Vector3(pop.x, 1.85, pop.z).project(cam.cam); // at head height, clear of the player's back (the speech bubble sits higher)
+      const v = _proj.set(pop.x, 1.85, pop.z).project(cam.cam); // at head height, clear of the player's back (the speech bubble sits higher)
       if (pop.t <= 0 || v.z > 1) { popEl.hidden = true; if (pop.t <= 0) pop = null; }
       else { // pops in over ~0.2 s, overshoots, then drifts up and fades out by 0.9 s (game clock; a fare pop runs slower over its dur)
         const a = 0.9 * (1 - pop.t / (pop.dur || 0.9)), sc = a < 0.2 ? 0.4 + 0.75 * (a / 0.2) : a < 0.4 ? 1.15 - 0.15 * ((a - 0.2) / 0.2) : 1;

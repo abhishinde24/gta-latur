@@ -56,7 +56,9 @@ export class TrafficSim {
     this.time += dt;
     this._tick -= dt;
     if (this._tick <= 0) { this._tick = 0.25; this._manage(player); }
-    const act = this.agents.filter((a) => a.active);
+    const act = this._act || (this._act = []);
+    act.length = 0;
+    for (const a of this.agents) if (a.active) act.push(a);
     for (const a of act) this._drive(a, dt, act, player, peds);
   }
 
