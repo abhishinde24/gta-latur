@@ -314,7 +314,7 @@ async function start() {
   const heatEl = document.getElementById('heat'), capEls = [...heatEl.querySelectorAll('.cap')];
   const susEl = document.getElementById('heat-sus'), alertEl = document.getElementById('police-alert');
   const challanEl = document.getElementById('challan');
-  let challanT = 0, lastHeatQ = 0, wrongT = 0, hootT = 0;
+  let challanT = 0, lastHeatQ = 0, wrongT = 0;
   const CHALLAN_LINES = ['हवालदार: नियम पाळा, भाऊ!', 'हवालदार: हळू चालवा!', 'हवालदार: पुन्हा नको हं!'];
   const CHALLAN_SUB = ['Next time dheere chalao, boss!', 'Signal dekho, phir chalo!', 'Chalo, ab ghar jao!'];
   police.onCaught = (fine) => {
@@ -455,7 +455,6 @@ async function start() {
     police.night = nightUniform.value;
     police.update(dt, pPolice, peds.peds);
     if (PROF) PROF.mark('police');
-    if (police.units.some((u) => u.active && u.type === 'jeep' && u.mode === 'chase')) { hootT -= dt; if (hootT <= 0) { hootT = 2.5; sound.hooter(); } }
     if (caught && driving) { phys.vx *= 0.9; phys.vz *= 0.9; } // pulled over
     // fares: hailing, pickup, drop (before the separation pass, so nobody who gets out is ever overlapped)
     { const fc = fareCtx(); fc.driving = driving; fc.veh = veh; fc.caught = police.state === 'caught'; fc.hits = newHits; fares.update(dt, fc); }

@@ -40,7 +40,7 @@ export class PoliceSim {
     this.reports = [];       // recent reports {t, why, seen} (tests / debug)
     this.heat = 0; this.calmT = 0; this.escapeT = 0; this.slowT = 0;
     this.state = 'idle'; this.caughtT = 0; this.challans = 0; this.escapes = 0; this.lastFine = 0;
-    this.whistleT = 0; this.ignoreT = 0; this.spawnT = 0; this.time = 0;
+    this.ignoreT = 0; this.spawnT = 0; this.time = 0;
     this.spawnLog = []; this.log = [];
     this.onCaught = null; this.onEscape = null; this.onWhistle = null;
   }
@@ -158,12 +158,12 @@ export class PoliceSim {
     // suspicion fades when nobody is reporting anything
     this.susT = (this.susT || 0) - dt;
     if (this.susT <= 0) this.sus = Math.max(0, this.sus - SUS_DECAY * dt);
-    // ---- whistle: if you ignore it and keep driving fast, the heat rises
+    // ---- if you ignore the warning and keep driving fast, the heat rises
+    // (the whistle blows once when the chase starts; no repeating siren)
     if (near) {
-      this.whistleT -= dt;
-      if (this.whistleT <= 0) { this.whistleT = 3; this.ignoreT = 0; if (this.onWhistle) this.onWhistle(); }
       if (player.speed > 6) { this.ignoreT += dt; if (this.ignoreT > 3) { this.addHeat(0.3, 'ignored the whistle'); this.ignoreT = 0; } }
-    }
+      else this.ignoreT = 0;
+    } else this.ignoreT = 0;
     // ---- caught: a police unit is right next to you and you are (almost) stopped for ~2 s
     if (near && player.speed < 2.5 && this.heat > 0) this.slowT += dt; else this.slowT = Math.max(0, this.slowT - dt * 0.5);
     if (this.slowT > 2) {
